@@ -46,6 +46,7 @@ from eia.schema.create import new_entry
 from eia.schema.model import EntryType, Platform
 from eia.schema.validate import ERROR, validate_vault
 from eia.schema.vault import CONFIG_NAME, VaultError, init_vault, is_vault, load_config
+from eia.study import run as study_mod
 from eia.sync import server as sync_server
 from eia.sync import store as sync_store
 
@@ -666,6 +667,64 @@ def profile_chat(vault: Path, yes: bool) -> None:
         click.echo(f"已存  {session.path.relative_to(vault).as_posix()}；下次生成画像时会用上")
     else:
         click.echo("这次没有回答任何问题，什么都没存。")
+
+
+@main.group(name="study")
+def study_group() -> None:
+    """学习：从对话里找出反复卡住的概念（docs/specs/study-gaps.md）。"""
+
+
+@study_group.command(name="gaps")
+@click.option("--vault", type=_DIR, default=".", help="vault 所在目录，默认当前目录。")
+@click.option("--since", type=_DATE, help="从这天起（含），按消息时间。默认全部对话。")
+@click.option("--until", type=_DATE, help="到这天为止（含），默认今天。")
+@click.option(
+    "--yes", is_flag=True, help="确认把卡住的片段发给文本模型。不加就只在本机找并告诉你要发多少。"
+)
+def study_gaps(
+    vault: Path, since: dt.datetime | None, until: dt.datetime | None, yes: bool
+) -> None:
+    """生成一份学习弱点清单，写到 profile/学习弱点 <日期>.md（不覆盖旧版本）。"""
+    try:
+        plan = study_mod.plan_gaps(
+            vault,
+            since=since.date() if since else None,
+            until=until.date() if until else None,
+        )
+        span = f"{plan.since or '最早'} ~ {plan.until or '今天'}"
+        click.echo(
+            f"范围 {span}：{len(plan.chats)} 个对话里有 {plan.moments} 处"
+            "「没看懂 / 什么意思 / 为什么」（只看你自己写的，贴回的 AI 回答、代码、报错不算）。"
+        )
+        if plan.skipped_files:
+            click.echo(
+                f"跳过 {plan.skipped_files} 个读不了的对话文件（用 eia chats dump 查看原因）"
+            )
+        reused = len(plan.chats) - len(plan.to_send)
+        if reused:
+            click.echo(f"其中 {reused} 个对话以前认过、内容没变，不用再发。")
+        click.echo(
+            f"第 2 步要把 {len(plan.to_send)} 个对话的片段、{plan.send_chars} 字发给 "
+            f"{plan.model}（{plan.service}）。片段包括你卡住时说的话，"
+            "和它前后 AI 回答的各 500 字；第 3 步只发概念名。"
+        )
+        if not yes:
+            click.echo("确认的话加上 --yes 再运行一次；不加就到此为止，什么都没有发出。")
+            return
+        result = study_mod.run_gaps(
+            vault, plan, progress=lambda n, total: click.echo(f"  第 2 步：第 {n}/{total} 批")
+        )
+    except (study_mod.StudyError, llm.LLMError, VaultError, DatabaseError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"已写清单  {result.path.relative_to(vault).as_posix()}")
+    click.echo(f"{result.concepts} 个概念，其中反复卡住的 {result.repeated} 个")
+    click.echo(f"原话对不上、被丢掉的 {result.dropped} 处")
+    if result.skipped:
+        names = "、".join(result.skipped[:5]) + ("等" if len(result.skipped) > 5 else "")
+        click.echo(
+            f"有 {len(result.skipped)} 个对话这次没认成（AI 的回复格式不对，重试也没用）："
+            f"{names}。没算进这份清单，下次运行会重试"
+        )
 
 
 @main.group(name="digest")

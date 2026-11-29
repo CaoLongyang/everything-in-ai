@@ -102,6 +102,10 @@ ruff format .                      # 自动格式化
 - `supplement.py`：`eia profile ask` 出访谈问题（发结论、访谈设置、以前的问答）、建空的「我的补充」；`interview.py`：访谈设置（想聊 / 不想聊）、七个方面、追问、跳过两轮自动不问、深度（默认轻松为主加一两个深的，程序按数量把关、从浅到深排）、「还没想好」30 天后再问、AI 出的题由程序再过滤（profile.delta-interview.md、profile.delta-interview-depth.md、profile.delta-interview-mix.md）；`material.collect_self` 把访谈回答和「我的补充」当作第 2 步的材料。
 - 测试用 `tests/profile/conftest.py` 的假模型：第 2 步故意编原话、引用不存在的对话，第 3 步故意引用不存在的观察编号。
 
+**study/**（`docs/specs/study-gaps.md`）
+- 学习弱点清单：`moments.py` 本机按规则在 `own` 段里找「没看懂 / 为什么」，带前后 AI 回答各 500 字 → `extract.py` 让 AI 给概念名、课程、卡在哪，原话由程序核对，按对话缓存到 `study_moments` 表（改提示词要加 `prompts.PROMPT_VERSION`）→ `merge.py` 每门课一次请求合并叫法 → `rank.py` 由程序判断「反复卡住」（隔 3 天以上在别的对话又卡）/「懂了」（没再继续问）→ `document.py` 写 `profile/学习弱点 <日期>.md`。
+- 文件用 `note` 类型、`source: eia-study`，不能用 `profile` 类型（`latest_profile` 会把它当成画像）。
+
 **sync/**（`docs/specs/chat-sync.md`，实现决定见 ADR 0010）+ **extension/**（浏览器插件）
 - 插件（纯 JavaScript、不用构建）每天在已登录的 ChatGPT / Claude / Gemini 网页里请求网站自己的接口，把**原始对话 JSON** 发给本机的 `eia sync serve`（只听 127.0.0.1，要 `X-Eia-Token` 口令，口令在 `meta` 表）。
 - `convert.py` 直接复用 `chat/chatgpt.py`、`chat/claude.py`、`chat/gemini.py` 的 `parse_conversation`（Gemini 先由 `gemini_record` 把接口的原始「轮」按位置拼成导出格式，见 chat-sync.delta-gemini.md），写文件复用 `import_conversations(refuse_fewer=True)`；网站改格式时改这里，不用重装插件。

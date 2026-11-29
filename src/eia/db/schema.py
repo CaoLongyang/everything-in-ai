@@ -6,7 +6,7 @@ import sqlite3
 from pathlib import Path
 
 DB_PATH = Path(".eia") / "eia.db"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 class DatabaseError(Exception):
@@ -84,6 +84,15 @@ CREATE TABLE IF NOT EXISTS profile_observations (
     chat_id TEXT NOT NULL,
     saved TEXT NOT NULL,
     data TEXT NOT NULL              -- JSON：这个对话的观察
+);
+""",
+    # 学习弱点清单第 2 步认出的卡住的地方（docs/specs/study-gaps.md 第 7 节）
+    3: """
+CREATE TABLE IF NOT EXISTS study_moments (
+    key TEXT PRIMARY KEY,
+    chat_id TEXT NOT NULL,
+    saved TEXT NOT NULL,
+    data TEXT NOT NULL              -- JSON：这个对话里卡住的地方
 );
 """,
 }
