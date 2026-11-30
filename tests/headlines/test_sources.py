@@ -348,9 +348,19 @@ def test_F15_06_search_only_without_any_feed(tmp_path: Path) -> None:
 
 def test_F15_07_every_catalog_entry_is_a_valid_source() -> None:
     checked, groups = load_catalog()
-    assert checked == "2026-11-21"
+    assert checked == "2026-11-30"
     names = [g.name for g in groups]
-    assert {"国际新闻", "中文热榜", "科技", "AI", "马来西亚", "基督教"} <= set(names)
+    assert {
+        "国际新闻",
+        "中文热榜",
+        "科技",
+        "AI",
+        "马来西亚",
+        "基督教",
+        "体育·足球",
+        "游戏",
+        "科学",
+    } <= set(names)
     keys = [s.key for g in groups for s in g.sources]
     assert len(keys) == len(set(keys))  # 没有重复
     kinds = {s.feed.kind for g in groups for s in g.sources}

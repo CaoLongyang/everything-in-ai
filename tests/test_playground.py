@@ -94,9 +94,21 @@ def test_actions(server: tuple[str, str, Path]) -> None:
     )
     assert dump["total"] == 0 and dump["records"] == []
 
-    assert _post(base, {"action": "headlines_list", "params": {"vault": str(vault)}}, token) == {
-        "entries": []
-    }
+    listed = _post(base, {"action": "headlines_list", "params": {"vault": str(vault)}}, token)
+    assert not listed["classified"] and listed["groups"] == [
+        {"direction": "", "weight": 0.0, "hidden": False, "items": []}
+    ]
+    assert listed["explore"] is None and listed["recent"] == []
+    event = {"vault": str(vault), "key": "k1", "direction": "体育", "event": "like"}
+    assert _post(base, {"action": "headlines_event", "params": event}, token) == {"ok": True}
+    bad = {**event, "event": "share"}
+    assert (
+        "没有这个动作" in _post(base, {"action": "headlines_event", "params": bad}, token)["error"]
+    )
+    listed = _post(base, {"action": "headlines_list", "params": {"vault": str(vault)}}, token)
+    assert listed["recent"][0]["action"] == "like" and listed["recent"][0]["delta"] == 0.15
+    clear = {"action": "headlines_events_clear", "params": {"vault": str(vault)}}
+    assert _post(base, clear, token) == {"cleared": True}
     assert "请先填写" in _post(base, {"action": "validate", "params": {}}, token)["error"]
     assert "没有这个操作" in str(_bad(base, token))
 

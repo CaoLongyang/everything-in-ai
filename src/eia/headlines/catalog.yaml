@@ -1,7 +1,7 @@
 # eia 自带的推荐源目录（docs/specs/headline-radar.delta-sources.md 第 6 节）。
 # 每一项都是 config.yaml 里 headlines.feeds 的合法写法，测试（F15-07）会逐项检查。
 # checked 是最后一次实测全部可用的日期；加新源前先用 eia headlines check 测一遍。
-checked: 2026-11-21
+checked: 2026-11-30
 groups:
   - name: 国际新闻
     sources:
@@ -36,6 +36,10 @@ groups:
       - {publisher: 少数派, url: https://sspai.com/feed}
       - {publisher: 36氪, url: https://www.36kr.com/feed}
       - {publisher: 爱范儿, url: https://www.ifanr.com/feed}
+      - {publisher: Wired, url: https://www.wired.com/feed/rss}
+      - {publisher: Engadget, url: https://www.engadget.com/rss.xml}
+      - {publisher: BBC, url: https://feeds.bbci.co.uk/news/technology/rss.xml}
+      - {publisher: The Guardian, url: https://www.theguardian.com/technology/rss}
   - name: AI
     sources:
       - {publisher: MIT Technology Review, url: https://www.technologyreview.com/feed/}
@@ -66,7 +70,32 @@ groups:
       - {publisher: The Gospel Coalition, url: https://www.thegospelcoalition.org/feed/}
       - {publisher: Desiring God, url: https://www.desiringgod.org/blog.rss}
       - {publisher: Christian Post, url: https://www.christianpost.com/rss}
+      - {publisher: Catholic News Agency, url: https://www.catholicnewsagency.com/rss/news.xml}
   - name: 财经
     sources:
       - {publisher: CNBC, url: https://www.cnbc.com/id/100003114/device/rss/rss.html}
       - {publisher: 华尔街见闻, url: https://dedicated.wallstreetcn.com/rss.xml}
+  - name: 体育·足球
+    sources:
+      - {publisher: BBC Sport, url: https://feeds.bbci.co.uk/sport/football/rss.xml}
+      - {publisher: The Guardian, url: https://www.theguardian.com/football/rss}
+      - {publisher: ESPN, url: https://www.espn.com/espn/rss/soccer/news}
+      - {publisher: Sky Sports, url: https://www.skysports.com/rss/12040}
+  - name: 跑步
+    sources:
+      - {publisher: Runner's World, url: https://www.runnersworld.com/rss/all.xml/}
+  - name: 游戏
+    sources:
+      - {publisher: IGN, url: https://feeds.feedburner.com/ign/all}
+      - {publisher: GameSpot, url: https://www.gamespot.com/feeds/news/}
+      - {publisher: Eurogamer, url: https://www.eurogamer.net/feed}
+      - {publisher: Polygon, url: https://www.polygon.com/rss/index.xml}
+      - {publisher: 机核, url: https://www.gcores.com/rss}
+  - name: 科学
+    sources:
+      - {publisher: ScienceDaily, url: https://www.sciencedaily.com/rss/all.xml}
+      - {publisher: Nature, url: https://www.nature.com/nature.rss}
+      - {publisher: New Scientist, url: https://www.newscientist.com/feed/home/}
+      - {publisher: NASA, url: https://www.nasa.gov/news-release/feed/}
+      - {publisher: The Guardian, url: https://www.theguardian.com/science/rss}
+      - {publisher: BBC, url: https://feeds.bbci.co.uk/news/science_and_environment/rss.xml}

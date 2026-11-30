@@ -234,35 +234,59 @@ def action_schedule_run_now(params: dict[str, Any]) -> dict[str, Any]:
 
 
 def action_headlines_list(params: dict[str, Any]) -> dict[str, Any]:
-    folder = Path(_vault(params)) / "inbox" / "headlines"
-    entries = []
-    for path in sorted(folder.glob("*.md")) if folder.is_dir() else []:
-        try:
-            meta = read_document(path).meta
-        except FrontmatterError:
-            continue
-        sources = [s for s in meta.get("sources") or [] if isinstance(s, dict)]
-        entries.append(
+    """大事按兴趣方向分组、按推荐分排，附上方向权重和最近的动作（headline-radar.delta-rank.md）。"""
+    from dataclasses import asdict
+
+    from eia.headlines import rank
+
+    ranking = rank.rank(Path(_vault(params)))
+    return {
+        "classified": ranking.classified,
+        "note": ranking.note,
+        "groups": [
             {
-                "file": path.name,
-                "title": meta.get("title"),
-                "count": meta.get("independent_count"),
-                "created": str(meta.get("created")),
-                "updated": str(meta.get("updated")),
-                "tags": meta.get("tags") or [],
-                "sources": [
-                    {
-                        "publisher": s.get("publisher"),
-                        "title": s.get("title") or s.get("url"),
-                        "url": s.get("url"),
-                        "published": str(s.get("published") or ""),
-                    }
-                    for s in sources
-                ],
+                "direction": g.direction,
+                "weight": g.weight,
+                "hidden": g.hidden,
+                "items": [asdict(h) for h in g.items],
             }
+            for g in ranking.groups
+        ],
+        "explore": asdict(ranking.explore) if ranking.explore else None,
+        "weights": [asdict(w) for w in ranking.weights],
+        "recent": [
+            {
+                "time": e.time.isoformat(),
+                "direction": e.direction,
+                "action": e.action,
+                "delta": delta,
+                "title": title,
+            }
+            for e, delta, title in ranking.recent
+        ],
+    }
+
+
+def action_headlines_event(params: dict[str, Any]) -> dict[str, Any]:
+    """记一条动作：点开、想多看、没兴趣、不看这类、恢复。"""
+    from eia.headlines import rank
+
+    try:
+        rank.record(
+            Path(_vault(params)),
+            str(params.get("key") or ""),
+            str(params.get("direction") or ""),
+            str(params.get("event") or ""),
         )
-    entries.sort(key=lambda e: (-(e["count"] or 0), e["updated"]))
-    return {"entries": entries}
+    except rank.RankError as exc:
+        return {"error": str(exc)}
+    return {"ok": True}
+
+
+def action_headlines_events_clear(params: dict[str, Any]) -> dict[str, Any]:
+    from eia.headlines import rank
+
+    return {"cleared": rank.clear_events(Path(_vault(params)))}
 
 
 def action_files(params: dict[str, Any]) -> dict[str, Any]:

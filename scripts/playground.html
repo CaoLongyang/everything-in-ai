@@ -106,6 +106,24 @@ label.check { display: inline-flex; gap: 6px; align-items: center; color: var(--
 .hl .m b { color: var(--ink); }
 .hl details { grid-column: 2; margin-top: 6px; font-size: 13.5px; color: var(--muted); }
 .hl details ul { margin: 6px 0 0; padding-left: 18px; }
+.hl .why { color: var(--muted); font: 12.5px var(--mono); margin-top: 4px; }
+.hl .acts { display: flex; gap: 6px; margin-top: 6px; }
+.hl .acts button { font-size: 12.5px; padding: 2px 8px; }
+.hl .tag { display: inline-block; font: 400 12px/1.6 var(--sans, inherit); padding: 0 6px; border-radius: 4px; background: var(--line2); color: var(--ink2); margin-right: 6px; vertical-align: middle; }
+.hl .tag.explore { background: var(--accent); color: var(--bg); }
+.hl-group { margin-top: 18px; }
+.hl-group > .gh { display: flex; gap: 10px; align-items: baseline; }
+.hl-group > .gh h4 { margin: 0; font-size: 15px; }
+.hl-group > .gh .w { color: var(--muted); font: 12.5px var(--mono); }
+.hl-group > .gh button { margin-left: auto; font-size: 12.5px; }
+.formula { font-size: 15px; margin: 8px 0 4px; }
+.why-h { margin: 14px 0 4px; font-size: 13.5px; }
+.bar { display: grid; grid-template-columns: 5em 1fr 5.5em; gap: 8px; align-items: center; font-size: 13px; margin: 3px 0; }
+.bar .track { height: 8px; background: var(--line2); border-radius: 4px; overflow: hidden; }
+.bar .fill { height: 100%; background: var(--accent); }
+.bar .c { font: 12px var(--mono); color: var(--muted); text-align: right; }
+.bar .c.up { color: var(--good); }
+#whyRecent div { font-size: 12.5px; color: var(--ink2); padding: 2px 0; }
 .recent button { display: flex; width: 100%; justify-content: space-between; gap: 12px; text-align: left; border: none; border-bottom: 1px solid var(--line2); border-radius: 0; background: none; padding: 10px 0; white-space: normal; }
 .recent button:hover { color: var(--accent); }
 .recent .d { color: var(--muted); font: 12.5px var(--mono); flex: none; }
@@ -368,7 +386,7 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
       <div class="cols">
         <div>
           <div class="block">
-            <div class="sec-head"><h3>大事</h3><span>很多家媒体同时在报道的新闻</span><button class="link more" id="hlMore" hidden></button></div>
+            <div class="sec-head"><h3>大事</h3><span>很多家媒体同时在报道的新闻，按你的兴趣方向分组</span><button class="link more" id="hlMore" hidden></button></div>
             <div id="hlList"><div class="empty">加载中……</div></div>
           </div>
           <div class="block">
@@ -377,6 +395,16 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
           </div>
         </div>
         <div>
+          <div class="block" id="whyBlock" hidden>
+            <div class="sec-head"><h3>推荐是怎么算的</h3><span>只在你的电脑上算</span></div>
+            <p class="formula">推荐分 = <b>方向权重</b> × <b>和你兴趣的相似度</b></p>
+            <p class="hint">权重高的方向排在上面。点开一条 +0.05，👍 +0.15，👎 −0.15，「不看这类」变成 0；很久不碰的方向每天往回落 2%。</p>
+            <div id="whyBars"></div>
+            <h4 class="why-h">最近改了权重的</h4>
+            <div id="whyRecent"></div>
+            <p class="hint" id="whyExplore"></p>
+            <p class="hint"><button class="link" id="hlClear">清空推荐记录，回到起点</button></p>
+          </div>
           <div class="block">
             <div class="sec-head"><h3>为你挑的</h3><span>按你的兴趣清单，从最近的新闻里挑</span></div>
             <div id="picks"><div class="empty">加载中……</div></div>
@@ -909,7 +937,7 @@ const after = {
   init(r) { if (r.exit_code === 0) { $("#vault").value = $("#initPath").value.trim(); useVault(); } },
   headlines_list(r) {
     if (r.error) { $("#hlList").innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
-    hlAll = [...r.entries].sort((a, b) => (b.created || "").localeCompare(a.created || "") || (b.count || 0) - (a.count || 0));
+    hlData = r;
     drawHeadlines();
   },
   llm_ask(r) {
@@ -933,7 +961,7 @@ async function run(action, button) {
 function stat(k, v, s = "", cls = "") { return `<div class="stat"><div class="k">${k}</div><div class="v ${cls}">${v}</div><div class="s">${s}</div></div>`; }
 
 // ---------- 今天 ----------
-let hlAll = [], hlExpanded = false;
+let hlData = { classified: false, groups: [], explore: null, weights: [], recent: [], note: "" }, hlExpanded = false;
 
 async function refreshHome() {
   const vault = $("#vault").value.trim();
@@ -974,17 +1002,90 @@ async function refreshHome() {
   run("headlines_list"); run("digest_picks"); loadRecentChats();
 }
 
+const ACT_NAME = { open: "点开了", like: "👍 想多看", dislike: "👎 没兴趣", hide: "不看这类", restore: "恢复了" };
+const fmt = (x) => (x || 0).toFixed(2);
+const signed = (x) => (x > 0 ? "+" : x < 0 ? "−" : "±") + Math.abs(x || 0).toFixed(2);
+const hlOpened = new Set(), hlGroupOpen = new Set();
+
+function hlItem(e, n) {
+  const why = hlData.classified && e.interest
+    ? `<div class="why">${esc(e.direction)} 权重 ${fmt(e.weight)} × 和「${esc(e.interest)}」相似 ${fmt(e.similarity)} = ${fmt(e.score)}</div>` : "";
+  const tags = (e.explore ? `<span class="tag explore">换换口味</span>` : "") + (hlData.classified ? `<span class="tag">${esc(e.direction)}</span>` : "");
+  const acts = hlData.classified ? `<div class="acts"><button data-ev="like" data-k="${esc(e.id)}" data-d="${esc(e.direction)}">👍 想多看这类</button><button data-ev="dislike" data-k="${esc(e.id)}" data-d="${esc(e.direction)}">👎 没兴趣</button></div>` : "";
+  return `<div class="hl"><div class="n">${String(n).padStart(2, "0")}</div><div><h4>${tags}${esc(e.title)}</h4>
+      <div class="m"><b>${e.count} 家媒体</b>在报道 · ${esc(e.sources.slice(0, 3).map((x) => x.publisher).join("、"))}${e.sources.length > 3 ? " 等" : ""} · ${esc((e.created || "").slice(0, 10))}</div>${why}${acts}</div>
+      <details data-k="${esc(e.id)}" data-d="${esc(e.direction)}"><summary>看看各家怎么报道</summary><ul>${e.sources.map((x) => `<li><b>${esc(x.publisher)}</b> · <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a></li>`).join("")}</ul></details></div>`;
+}
+
 function drawHeadlines() {
   const box = $("#hlList"), more = $("#hlMore");
-  if (!hlAll.length) { box.innerHTML = `<div class="empty">还没有大事。到「管理 → 新闻雷达」运行一次，或者设置每天自动运行。</div>`; more.hidden = true; return; }
-  const shown = hlExpanded ? hlAll : hlAll.slice(0, 5);
-  box.innerHTML = shown.map((e, i) => `<div class="hl"><div class="n">${String(i + 1).padStart(2, "0")}</div><div><h4>${esc(e.title)}</h4>
-      <div class="m"><b>${e.count} 家媒体</b>在报道 · ${esc(e.sources.slice(0, 3).map((x) => x.publisher).join("、"))}${e.sources.length > 3 ? " 等" : ""} · ${esc((e.created || "").slice(0, 10))}</div></div>
-      <details><summary>看看各家怎么报道</summary><ul>${e.sources.map((x) => `<li><b>${esc(x.publisher)}</b> · <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a></li>`).join("")}</ul></details></div>`).join("");
-  more.hidden = hlAll.length <= 5;
-  more.textContent = hlExpanded ? "收起" : `看全部 ${hlAll.length} 条 →`;
+  const total = hlData.groups.reduce((n, g) => n + g.items.length, 0) + (hlData.explore ? 1 : 0);
+  $("#whyBlock").hidden = !hlData.classified;
+  if (!total) { box.innerHTML = `<div class="empty">还没有大事。到「管理 → 新闻雷达」运行一次，或者设置每天自动运行。</div>`; more.hidden = true; return; }
+  if (!hlData.classified) {
+    const all = hlData.groups.flatMap((g) => g.items);
+    const shown = hlExpanded ? all : all.slice(0, 5);
+    box.innerHTML = (hlData.note ? `<p class="hint">${esc(hlData.note)}（配好本机向量模型后会按兴趣分组）</p>` : "") + shown.map((e, i) => hlItem(e, i + 1)).join("");
+    more.hidden = all.length <= 5;
+    more.textContent = hlExpanded ? "收起" : `看全部 ${all.length} 条 →`;
+  } else {
+    more.hidden = true;
+    let n = 0, html = "";
+    if (hlData.explore) html += hlItem(hlData.explore, ++n);
+    const open = hlData.groups.filter((g) => !g.hidden), hidden = hlData.groups.filter((g) => g.hidden);
+    for (const g of open) {
+      const all = hlGroupOpen.has(g.direction), shown = all ? g.items : g.items.slice(0, 3);
+      html += `<div class="hl-group"><div class="gh"><h4>${esc(g.direction)}</h4><span class="w">权重 ${fmt(g.weight)} · ${g.items.length} 条</span><button class="link" data-ev="hide" data-d="${esc(g.direction)}">不看这类</button></div>
+        ${shown.map((e) => hlItem(e, ++n)).join("")}
+        ${g.items.length > 3 ? `<button class="link" data-more="${esc(g.direction)}">${all ? "收起" : `看全部 ${g.items.length} 条 →`}</button>` : ""}</div>`;
+    }
+    if (hidden.length) html += `<details class="hl-group"><summary>收起的方向（${hidden.length}）</summary>${hidden.map((g) => `<div class="hl-group"><div class="gh"><h4>${esc(g.direction)}</h4><span class="w">${g.items.length} 条</span><button class="link" data-ev="restore" data-d="${esc(g.direction)}">恢复</button></div>${g.items.map((e) => hlItem(e, ++n)).join("")}</div>`).join("")}</details>`;
+    box.innerHTML = html;
+  }
+  box.querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", () => hlEvent(b.dataset.ev, b.dataset.k || "", b.dataset.d)));
+  box.querySelectorAll("[data-more]").forEach((b) => b.addEventListener("click", () => {
+    const d = b.dataset.more;
+    if (hlGroupOpen.has(d)) hlGroupOpen.delete(d); else hlGroupOpen.add(d);
+    drawHeadlines();
+  }));
+  box.querySelectorAll("details[data-k]").forEach((el) => {
+    const opened = () => {
+      if (!hlData.classified || hlOpened.has(el.dataset.k)) return;
+      hlOpened.add(el.dataset.k);
+      hlEvent("open", el.dataset.k, el.dataset.d, false);
+    };
+    el.addEventListener("toggle", () => { if (el.open) opened(); });
+    el.querySelectorAll("a").forEach((a) => a.addEventListener("click", opened));
+  });
+  drawWhy();
+}
+
+function drawWhy() {
+  if (!hlData.classified) return;
+  const shown = hlData.weights.filter((w) => !w.hidden);
+  const max = Math.max(2, ...shown.map((w) => w.value));
+  $("#whyBars").innerHTML = shown.map((w) => `<div class="bar"><span>${esc(w.direction)}</span><div class="track"><div class="fill" style="width:${(100 * w.value / max).toFixed(1)}%"></div></div>
+      <span class="c ${w.change > 0 ? "up" : ""}">${fmt(w.value)}${Math.abs(w.change) >= 0.005 ? (w.change > 0 ? " ↑" : " ↓") + Math.abs(w.change).toFixed(2) : ""}</span></div>`).join("");
+  $("#whyRecent").innerHTML = hlData.recent.length
+    ? hlData.recent.map((r) => `<div>${esc(r.time.slice(5, 10))} ${ACT_NAME[r.action] || esc(r.action)}${r.title ? `「${esc(r.title.slice(0, 30))}」` : ""}（${esc(r.direction)} ${signed(r.delta)}）</div>`).join("")
+    : `<div>还没有。点开大事、点 👍 👎，这里会记下来。</div>`;
+  $("#whyExplore").textContent = hlData.explore
+    ? `最上面「换换口味」那条来自你平时少看的方向（${hlData.explore.direction}，权重 ${fmt(hlData.explore.weight)}），免得越看越窄。`
+    : "";
+}
+
+// redraw = false：点开看报道时不重画（不然刚展开的又收起来了），下次刷新再体现
+async function hlEvent(event, key, direction, redraw = true) {
+  const r = await api("headlines_event", { event, key, direction });
+  if (r.error) { alert(r.error); return; }
+  if (redraw) run("headlines_list");
 }
 $("#hlMore").addEventListener("click", () => { hlExpanded = !hlExpanded; drawHeadlines(); });
+$("#hlClear").addEventListener("click", async () => {
+  if (!confirm("清空所有推荐记录？权重回到起点。（原记录会留一份备份）")) return;
+  await api("headlines_events_clear");
+  run("headlines_list");
+});
 
 async function loadRecentChats() {
   const box = $("#recentChats");
@@ -1132,7 +1233,7 @@ function useVault() {
   $("#note").innerHTML = `<div class="empty">从左边选一个文件。</div>`;
   allConvs = []; currentConv = ""; convPlatform = ""; lastConv = null;
   $("#conv").innerHTML = `<div class="empty">从左边选一个对话。</div>`;
-  profilesLoaded = false; currentProfile = ""; hlAll = [];
+  profilesLoaded = false; currentProfile = ""; hlData = { classified: false, groups: [], explore: null, weights: [], recent: [], note: "" };
   for (const id of ["dumpList", "answer"]) $("#" + id).innerHTML = "";
   document.querySelectorAll("[data-out]").forEach((el) => (el.innerHTML = ""));
   refreshHome();
