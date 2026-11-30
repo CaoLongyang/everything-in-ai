@@ -1013,7 +1013,7 @@ function splitChapters(text) {
   for (const line of text.split("\n")) {
     const h = line.match(/^## (.*)$/);
     if (h) { cur = { title: h[1].trim(), lines: [] }; chapters.push(cur); continue; }
-    if (cur) cur.lines.push(line);
+    if (cur && !/^# /.test(line)) cur.lines.push(line); // 「# 第一部分　记忆」这类分部分的标题不算进上一章
   }
   return chapters.map((c) => {
     const body = c.lines.join("\n").replace(/\n---\s*$/, "").trim();

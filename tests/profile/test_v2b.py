@@ -142,4 +142,4 @@ def test_F18_19_wishes_replace_tensions(vault: Path) -> None:
     assert "- [ ] **卡牌游戏** · 在做 · 首次 10-05 · 最近 11-10[^" in text
     assert "- [ ] **记账工具** · 在想 · " in text  # 不认识的状态写「在想」
     assert "张力" not in text and "张力不再有这一节" not in text
-    assert "## 04 想做的清单" in text and "## 07 给 AI 的说明" in text
+    assert "## 想做的清单" in text and "## 给 AI 的说明" in text

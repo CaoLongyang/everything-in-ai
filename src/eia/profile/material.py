@@ -29,6 +29,7 @@ KIND_TAGS: dict[SnippetKind, str] = {
 }
 PROFILE_DIR = "profile"
 SUPPLEMENT = "我的补充.md"
+OWN_RULE_MARKS = ("硬规则：", "硬规则:")
 INTERVIEW_GLOB = "访谈 *.md"
 ANSWER_MARK = "> 你的回答："
 _QUESTION = re.compile(r"^### (?:\d+\.\s*)?(.+)$")
@@ -163,6 +164,27 @@ def read_supplement(path: Path) -> list[str]:
         return []
     kept = [line for line in body.replace("\r\n", "\n").split("\n") if not line.startswith(">")]
     return [part.strip() for part in "\n".join(kept).split("\n\n") if part.strip()]
+
+
+def own_rules(root: Path) -> list[str]:
+    """「我的补充」里以「硬规则：」开头的行，原样放进人格的第 0 层。
+
+    见 docs/specs/profile.delta-split.md 第 3 节。
+    """
+    path = root / PROFILE_DIR / SUPPLEMENT
+    if not path.is_file():
+        return []
+    try:
+        body = read_document(path).body
+    except FrontmatterError:
+        return []
+    rules: list[str] = []
+    for line in body.splitlines():
+        text = line.strip().removeprefix("- ").strip()
+        for mark in OWN_RULE_MARKS:
+            if text.startswith(mark) and text.removeprefix(mark).strip():
+                rules.append(text.removeprefix(mark).strip())
+    return list(dict.fromkeys(rules))
 
 
 def _self_chat(chat_id: str, path: Path, title: str) -> ReadChat:

@@ -1,5 +1,7 @@
 """第 4 步：写画像文件；读上一版里你标了「不像我」的结论（docs/specs/profile.md 第 5、7 节）。
 
+结构见 docs/specs/profile.delta-split.md 第 1 节：记忆、人格两部分，加「给 AI 的说明」。
+
 每次新建一个文件，不覆盖旧版本，也不改你已有的画像。
 """
 
@@ -12,7 +14,19 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from eia.profile.extract import Observation
-from eia.profile.synth import DATED, WISHES, Point, Profile, Rejected
+from eia.profile.synth import (
+    ABOUT,
+    DATED,
+    PART_TITLES,
+    RULES,
+    TIMELINE,
+    VOICE,
+    WISHES,
+    Chapter,
+    Point,
+    Profile,
+    Rejected,
+)
 from eia.schema.ids import new_id
 from eia.schema.io import FrontmatterError, create_new, read_document, render_document
 from eia.schema.model import SCHEMA_VERSION, EntryType, Status
@@ -26,12 +40,21 @@ EMPTY = "（材料里没有）"
 REJECT_BOX = "不像我"
 REJECTED_HEADING = "## 你说过不像你的"
 CHANGED_HEADING = "## 你说过已经变了的"
+PRIVATE_NOTE = (
+    "> 下面几条含个人信息，只留在这个文件里：「给 AI 的说明」不用它们，访谈和聊聊也不发。"
+)
+OWN_RULE = "（你自己写的）"
+EXAMPLES_HEADING = "**示例原话**"
+EXAMPLE_MARK = "- 「"  # 示例原话的行：访谈和聊聊只发结论，不发这些
+AI_HEADING = "## 给 AI 的说明"
 OUTDATED = "过时"  # 勾掉一条、原因以它开头：当时没错，现在变了（profile.delta-v2b.md 第 3.2 节）
 # 第一、二版：「- [x] 不像我｜结论（把握：…）原因」
 _CHECKED = re.compile(r"^- \[[xX]\] " + REJECT_BOX + r"｜(?P<text>.+?)（把握：[^）]*）(?P<why>.*)$")
-# 现在：「- [x] **日期** 结论[^3] 原因」，日期只有决策记录和时间线有
+# 现在：「- [x] **时间** 结论[^3] 原因」，时间只有决策记录和时间线有
+# （2025-09、从小、（2025-01 提到））；
+# 想做的清单是「- [x] **名字** · 状态 …」，名字后面跟着「·」，不算时间
 _CHECKED_NOTE = re.compile(
-    r"^- \[[xX]\] (?:\*\*(?P<day>\d{4}-\d{2}-\d{2}|日期未知)\*\* )?"
+    r"^- \[[xX]\] (?:\*\*(?P<day>[^*]+)\*\* (?!·))?"
     r"(?P<text>.+?)\[\^\d+\](?P<why>.*)$"
 )
 _CARRIED = re.compile(r"^- (?P<text>.+?)(?:——原因：(?P<why>.*))?$")
@@ -149,13 +172,15 @@ def render_body(
     skipped: int = 0,
 ) -> str:
     notes: list[str] = []  # 文末的证据脚注
+    strong, weak = profile.tones
     out = [
         "# 个人画像",
         "",
         f"> 根据 {chats} 个对话（{span}）生成。写「你似乎……」的是 AI 的推断，不是你说过的话。",
         "> 每条后面的小数字是证据，在文末。觉得哪条不像你，勾上它前面的方框，后面可以写原因；"
         "下次生成时会避开。",
-        "> 这份画像包含你的个人信息（学号、住址等），分享或同步到网上之前先看一遍。",
+        "> 这份画像包含你的个人信息（学号、住址等），只在「关于我」里；"
+        "第二部分和「给 AI 的说明」不含这些。分享或同步到网上之前先看一遍。",
         *(
             [
                 f"> 另有 {skipped} 个对话这次没分析成（AI 的回复格式不对），"
@@ -164,43 +189,37 @@ def render_body(
             if skipped
             else []
         ),
+        *(
+            [
+                f"> 这一版短处写得比长处多（长处 {strong} 条、短处 {weak} 条），"
+                "可能是因为你跟 AI 聊的多是卡住、要帮忙的事。"
+            ]
+            if profile.lopsided
+            else []
+        ),
         "",
         "**一句话的你：** " + (" · ".join(profile.labels) or "（还没有）"),
         "",
         "## 目录",
         "",
     ]
-    for chapter in profile.chapters:
-        names = "、".join(_one_line(s.title) for s in chapter.subsections if s.title and s.points)
-        out.append(f"- **{chapter.title}**" + (f"：{names}" if names else ""))
-    out += ["- **07 给 AI 的说明**：系统提示词、分析与对话准则", ""]
+    for part, title in PART_TITLES.items():
+        names = "、".join(
+            c.title for c in profile.chapters if c.part == part and _has_content(c, profile)
+        )
+        out.append(f"- **{title}**：{names or EMPTY}")
+    out += ["- **给 AI 的说明**：系统提示词、分析与对话准则", ""]
     if profile.omitted:
         out += [f"> 观察太多，按时间均匀挑了一部分，有 {profile.omitted} 条没有参与汇总。", ""]
+    part_shown = ""
     for chapter in profile.chapters:
-        out += ["---", "", f"## {chapter.title}", ""]
-        if not chapter.subsections:
-            out += [EMPTY, ""]
-        for sub in chapter.subsections:
-            if sub.title:
-                out += [f"### {_one_line(sub.title)}", ""]
-            if not sub.points:
-                out += [EMPTY, ""]
-                continue
-            intro = " —— ".join(
-                part
-                for part in (sub.label and f"**{_one_line(sub.label)}**", _one_line(sub.summary))
-                if part
-            )
-            if intro:
-                out += [f"> {intro}", ""]
-            for point in sub.points:
-                out.append(
-                    _point(
-                        point, links, notes, dated=chapter.key in DATED, wish=chapter.key == WISHES
-                    )
-                )
-            out.append("")
-    out += ["---", "", "## 07 给 AI 的说明", "", "### 系统提示词", ""]
+        out += ["---", ""]
+        if chapter.part != part_shown:
+            part_shown = chapter.part
+            out += [f"# {PART_TITLES[chapter.part]}", ""]
+        out += [f"## {chapter.title}", ""]
+        out += _chapter(chapter, profile, links, notes)
+    out += ["---", "", AI_HEADING, "", "### 系统提示词", ""]
     if profile.system_prompt:
         out += ["> 可以直接复制给 ChatGPT、Claude 等 AI，让它一开始就了解你。", ""]
         out += ["````text", profile.system_prompt.replace("````", "```"), "````", ""]
@@ -231,6 +250,53 @@ def render_body(
     return "\n".join(out)
 
 
+def _has_content(chapter: Chapter, profile: Profile) -> bool:
+    if chapter.key == RULES and profile.own_rules:
+        return True
+    return any(s.points for s in chapter.subsections)
+
+
+def _chapter(
+    chapter: Chapter, profile: Profile, links: dict[str, ChatLink], notes: list[str]
+) -> list[str]:
+    out: list[str] = []
+    if not chapter.subsections:
+        return [EMPTY, ""]
+    dated = chapter.key in DATED
+    for sub in chapter.subsections:
+        if sub.title:
+            out += [f"### {_one_line(sub.title)}", ""]
+        own = [f"- {_one_line(r)}{OWN_RULE}" for r in profile.own_rules] if sub.key == RULES else []
+        if not sub.points and not own:
+            out += [EMPTY, ""]
+            continue
+        intro = " —— ".join(
+            part
+            for part in (sub.label and f"**{_one_line(sub.label)}**", _one_line(sub.summary))
+            if part
+        )
+        if intro:
+            out += [f"> {intro}", ""]
+        out += own
+        public = [p for p in sub.points if not p.private]
+        private = [p for p in sub.points if p.private] if sub.key == ABOUT else []
+        early = [p for p in public if p.early] if chapter.key == TIMELINE else []
+        if early:
+            out += ["**早年**", ""]
+            out += [_point(p, links, notes, dated=True) for p in early]
+            out += ["", "**按时间**", ""]
+            public = [p for p in public if not p.early]
+        out += [_point(p, links, notes, dated=dated, wish=chapter.key == WISHES) for p in public]
+        if private:
+            out += ["", PRIVATE_NOTE, ""]
+            out += [_point(p, links, notes, dated=False) for p in private]
+        if sub.key == VOICE and sub.examples:
+            out += ["", EXAMPLES_HEADING, ""]
+            out += [f"{EXAMPLE_MARK}{_one_line(e)}」" for e in sub.examples]
+        out.append("")
+    return out
+
+
 def _point(
     point: Point, links: dict[str, ChatLink], notes: list[str], *, dated: bool, wish: bool = False
 ) -> str:
@@ -245,9 +311,16 @@ def _point(
     if wish:
         first, last = _month_day(point.first_day), _month_day(point.last_day)
         return f"- [ ] **{text}** · {point.status} · 首次 {first} · 最近 {last}[^{number}]"
-    when = f"**{point.first_day or '日期未知'}** " if dated else ""
+    when = f"**{_when(point)}** " if dated else ""
     as_of = f"（截至 {point.last_day[:7]}）" if point.kind == "state" and point.last_day else ""
     return f"- [ ] {when}{text}{as_of}[^{number}]"
+
+
+def _when(point: Point) -> str:
+    """事情发生的时间；核对不过的写成「提到」的月份（profile.delta-split.md 第 4 节）。"""
+    if point.when:
+        return _one_line(point.when).replace("*", "")
+    return f"（{point.first_day[:7]} 提到）" if point.first_day else "日期未知"
 
 
 def _month_day(day: str | None) -> str:

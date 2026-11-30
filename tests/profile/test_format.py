@@ -19,26 +19,16 @@ from .test_profile import _run, sub
 def test_F18_09_chapters_subsections_and_labels(vault: Path) -> None:
     text = _run(vault).path.read_text(encoding="utf-8")
     assert "\n**一句话的你：** 追问到底 · 信仰压力测试 · a · b · c\n" in text  # 去重、最多 5 个
-    assert "- **00 核心档案**：关于我\n" in text  # 目录只列有内容的小节
-    assert "- **03 兴趣**：信仰\n" in text
+    assert "关于我、学业与职业、兴趣" in text  # 目录只列有内容的章
     order = [
         "# 个人画像",
         "## 目录",
-        "## 00 核心档案",
-        "### 关于我\n\n> **留学生** —— 基本情况",
-        "### 价值观",
-        "### 沟通偏好",
-        "## 01 心理",
-        "### 动机模式",
-        "### 你可能没意识到的你\n\n> **两面**\n",
-        "## 02 学业与职业",
+        "## 关于我\n\n> **留学生** —— 基本情况",
         "### 教育\n\n> **先懂再动手**",
-        "## 03 兴趣",
         "### 信仰\n\n> **古典哲学**",
-        "## 04 想做的清单",
-        "## 05 决策记录",
-        "## 06 时间线",
-        "## 07 给 AI 的说明",
+        "## 第 3 层　怎么想、怎么做决定\n\n### 价值观\n\n> **信仰压力测试**",
+        "## 你可能没意识到的你\n\n> **两面**\n",
+        "## 给 AI 的说明",
         "### 系统提示词",
         "### 分析与对话准则",
         "## 未解问题",
@@ -46,13 +36,13 @@ def test_F18_09_chapters_subsections_and_labels(vault: Path) -> None:
     ]
     positions = [text.index(heading) for heading in order]
     assert positions == sorted(positions)
-    assert "### 价值观\n\n（材料里没有）" in text  # 唯一的要点没有证据
-    assert "### 沟通偏好\n\n（材料里没有）" in text
-    for dropped in ("不该写在这一次", "不认识的小节", "没有标题的兴趣"):
+    assert "## 关系\n\n（材料里没有）" in text  # 唯一的要点没有证据
+    assert "### 职业目标\n\n（材料里没有）" in text
+    for dropped in ("不该写在这一次", "不认识的小节", "没有标题的兴趣", "不该写在人格里"):
         assert dropped not in text
     assert re.search(r"\n- \[ \] 关于\d+\[\^1\]\n", text)  # 正文只有要点和脚注编号
     assert "\n[^1]: 把握高 · 1 个对话、1 天：「" in text
-    assert "````text\n我是一个虚构的学生。\n````" in text and "- 先讲为什么" in text
+    assert "````text\n我是一个虚构的学生" in text and "- 先讲为什么" in text
 
 
 def test_F18_09_evidence_shows_at_most_eight(vault: Path) -> None:
@@ -73,7 +63,8 @@ def test_F18_10_dated_chapters_are_sorted_by_evidence(vault: Path) -> None:
     points = sub(result, "decisions").points
     assert [p.text for p in points] == ["先前的决定", "后来的决定"]  # AI 给的顺序相反
     text = result.path.read_text(encoding="utf-8")
-    assert f"- [ ] **{points[0].first_day}** 先前的决定[^" in text
+    first = points[0].first_day or ""
+    assert f"- [ ] **（{first[:7]} 提到）** 先前的决定[^" in text  # 证据里没有 2025，不用
 
 
 # ---------- F18-11 「给 AI 的说明」只发结论 ----------

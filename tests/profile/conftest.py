@@ -23,9 +23,9 @@ from eia.profile.prompts import (
     CHAT_SYSTEM,
     EXTRACT_SYSTEM,
     PART_AI,
-    PART_CAREER,
-    PART_CORE,
-    PART_HISTORY,
+    PART_MEMORY_A,
+    PART_MEMORY_B,
+    PART_PERSONA,
 )
 from eia.schema.vault import CONFIG_NAME, init_vault
 
@@ -47,6 +47,9 @@ OWN_FAITH = "我相信信仰和理性并不冲突，这是我很在意的事。"
 OWN_HOME = "我在马来西亚读计算机，平时一个人住。"
 OLD = "很久以前说的话，不在范围里，不应该被发送。"
 FAKE_QUOTE = "我从来没有说过这句被编出来的话"
+SECRET_NAME = "测试君"  # 假模型在「关于我」里标成个人信息的原词
+SECRET_ID = "24000001"
+PRIVATE_POINT = f"你叫{SECRET_NAME}，学号 {SECRET_ID}"
 
 LLM: dict[str, Any] = {
     "provider": "openai_compatible",
@@ -119,6 +122,7 @@ class FakeModel:
         self.network_down = False
         self.ask_reply: list[dict[str, Any]] | None = None  # 访谈：不设就用下面的默认问题
         self.chat_replies: list[dict[str, Any]] = []  # 聊聊：按顺序用；用完了给不重复的默认问题
+        self.lopsided = False  # 人格部分多写几条短处
 
     @property
     def extract_prompts(self) -> list[str]:
@@ -126,7 +130,7 @@ class FakeModel:
 
     @property
     def synth_prompts(self) -> list[str]:
-        """汇总的前 3 次请求（发观察的那几次）。"""
+        """汇总的前 3 次请求（发观察的那几次），按顺序：记忆前半、记忆后半、人格。"""
         return [p for s, p in self.calls if s in PART_REPLIES]
 
     @property
@@ -182,14 +186,28 @@ class FakeModel:
             return Reply(
                 json.dumps(
                     {
-                        "system_prompt": "我是一个虚构的学生。",
-                        "guidelines": ["先讲为什么", "说中文"],
+                        "system_prompt": (
+                            f"我是一个虚构的学生，叫{SECRET_NAME}，学号 {SECRET_ID}，"
+                            "邮箱 someone@example.com。"
+                        ),
+                        "guidelines": ["先讲为什么", "他要求一步一步时摊开", "其他人怎么说不重要"],
                     },
                     ensure_ascii=False,
                 )
             )
         ids = re.findall(r"^\[(O\d+)\]", prompt, flags=re.MULTILINE)
         reply = PART_REPLIES[system](ids, len(self.calls))
+        if system == PART_PERSONA and self.lopsided:
+            reply["subsections"].append(
+                {
+                    "key": "emotions",
+                    "points": [
+                        # 两条证据：不会被只有一条证据的要点当成重复
+                        _point(f"短处{i}", [ids[i], ids[(i + 1) % len(ids)]], tone="短处")
+                        for i in range(len(ids))
+                    ],
+                }
+            )
         return Reply(json.dumps(reply, ensure_ascii=False))
 
     def _extract(self, prompt: str) -> dict[str, Any]:
@@ -242,24 +260,106 @@ class FakeModel:
         return {"observations": observations}
 
 
-def _point(text: str, ids: list[str], **extra: str) -> dict[str, Any]:
+def _point(text: str, ids: list[str], **extra: Any) -> dict[str, Any]:
     return {"text": text, "confidence": "高", "evidence": ids, **extra}
 
 
-def _core(ids: list[str], n: int) -> dict[str, Any]:
+def _memory_a(ids: list[str], n: int) -> dict[str, Any]:
+    """记忆前半。观察按日期编号：O1 生活、O2 O3 数据结构复习、O4 信仰与理性。"""
     return {
-        "labels": ["追问到底", "信仰压力测试", "追问到底", "a", "b", "c", "d"],
+        "labels": ["记忆里的标签不用"],
         "subsections": [
             {
                 "key": "about",
                 "label": "留学生",
                 "summary": "基本情况",
-                "points": [_point(f"关于{n}", ids[:1]), _point("你在找房子", ids, kind="state")],
+                "points": [
+                    _point(f"关于{n}", ids[:1]),
+                    _point("你在找房子", ids, kind="state"),
+                    _point(PRIVATE_POINT, ids[:1], private=True),
+                ],
+            },
+            {"key": "relations", "points": [_point("没有证据的结论", ["O999"])]},
+            {
+                "key": "education",
+                "label": "先懂再动手",
+                "points": [_point("你在学数据结构", ids[1:2])],
+            },
+            {"key": "goals", "points": [_point("和关于我重复的要点", ids[:1])]},
+            {"key": "values", "points": [_point("不该写在这一次", ids)]},
+            {"key": "nonsense", "points": [_point("不认识的小节", ids)]},
+        ],
+        "open_questions": ["一个问题", "一个问题吗"],
+        "private_terms": [SECRET_NAME, SECRET_ID, " "],
+    }
+
+
+def _memory_b(ids: list[str], n: int) -> dict[str, Any]:
+    return {
+        "subsections": [
+            {
+                "key": "interest",
+                "title": "信仰",
+                "label": "古典哲学",
+                "points": [_point("你读神学", ids[-1:])],
+            },
+            {"key": "interest", "title": "", "points": [_point("没有标题的兴趣", ids)]},
+            {
+                "key": "wishes",
+                "points": [
+                    _point("卡牌游戏", ids, status="在做"),
+                    _point("记账工具", ids[:1], status="乱写的状态"),
+                ],
+            },
+            {
+                "key": "decisions",
+                "points": [
+                    _point("后来的决定", ids[-1:]),
+                    _point("先前的决定", ids[:1], when="2025-09"),  # 证据里没有 2025
+                ],
+            },
+            {
+                "key": "timeline",
+                "points": [
+                    _point("一件事", ids[1:3]),
+                    _point("从小在教会长大", ids[2:3], when="从小"),
+                    _point("和决策重复的事", ids[-1:]),
+                ],
+            },
+        ],
+        "open_questions": ["一个问题"],
+    }
+
+
+def _persona(ids: list[str], n: int) -> dict[str, Any]:
+    return {
+        "labels": ["追问到底", "信仰压力测试", "追问到底", "a", "b", "c", "d"],
+        "subsections": [
+            {
+                "key": "rules",
+                "label": "规矩",
+                "points": [
+                    _point("你几乎总是先问为什么", ids, tone="长处"),
+                    _point("只有一个对话的硬规则", ids[:1], fallback="thinking"),
+                    _point("没处放的硬规则", ids[:1]),
+                ],
+            },
+            {
+                "key": "identity",
+                "points": [
+                    _point(f"你是虚构的学生{SECRET_NAME}，学号 {SECRET_ID}", ids[1:2], kind="state")
+                ],
+            },
+            {
+                "key": "voice",
+                "label": "短句",
+                "points": [_point("你说话很短", ids[2:3])],
+                "examples": [ids[1], "O999", ids[1]],
             },
             {
                 "key": "values",
                 "label": "信仰压力测试",
-                "points": [_point("没有证据的结论", ["O999"])],
+                "points": [_point("你看重信仰", ids[-1:], tone="长处")],
             },
             {
                 "key": "hidden",
@@ -270,55 +370,16 @@ def _core(ids: list[str], n: int) -> dict[str, Any]:
                 ],
             },
             {"key": "tensions", "points": [_point("张力不再有这一节", ids)]},
-            {"key": "education", "points": [_point("不该写在这一次", ids)]},
-            {"key": "nonsense", "points": [_point("不认识的小节", ids)]},
+            {"key": "education", "points": [_point("不该写在人格里", ids)]},
         ],
-        "open_questions": ["一个问题"],
-    }
-
-
-def _career(ids: list[str], n: int) -> dict[str, Any]:
-    return {
-        "subsections": [
-            {
-                "key": "education",
-                "label": "先懂再动手",
-                "points": [_point("你在学数据结构", ids[:1])],
-            },
-            {
-                "key": "interest",
-                "title": "信仰",
-                "label": "古典哲学",
-                "points": [_point("你读神学", ids[-1:])],
-            },
-            {"key": "interest", "title": "", "points": [_point("没有标题的兴趣", ids)]},
-        ]
-    }
-
-
-def _history(ids: list[str], n: int) -> dict[str, Any]:
-    return {
-        "subsections": [
-            {
-                "key": "wishes",
-                "points": [
-                    _point("卡牌游戏", ids, status="在做"),
-                    _point("记账工具", ids[:1], status="乱写的状态"),
-                ],
-            },
-            {
-                "key": "decisions",
-                "points": [_point("后来的决定", ids[-1:]), _point("先前的决定", ids[:1])],
-            },
-            {"key": "timeline", "points": [_point("一件事", ids)]},
-        ]
+        "open_questions": ["另一个完全不同的问题"],
     }
 
 
 PART_REPLIES: dict[str | None, Callable[[list[str], int], dict[str, Any]]] = {
-    PART_CORE: _core,
-    PART_CAREER: _career,
-    PART_HISTORY: _history,
+    PART_MEMORY_A: _memory_a,
+    PART_MEMORY_B: _memory_b,
+    PART_PERSONA: _persona,
 }
 
 

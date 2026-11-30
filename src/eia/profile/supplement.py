@@ -16,8 +16,9 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from eia import llm
+from eia.privacy import scrub
 from eia.profile import interview
-from eia.profile.document import latest_profile
+from eia.profile.document import EXAMPLE_MARK, EXAMPLES_HEADING, PRIVATE_NOTE, latest_profile
 from eia.profile.material import ANSWER_MARK, PROFILE_DIR, SUPPLEMENT
 from eia.profile.prompts import ASK_SYSTEM
 from eia.schema.ids import new_id
@@ -126,20 +127,30 @@ def ensure_settings(root: Path, *, now: dt.datetime | None = None) -> Path:
 
 
 def conclusions(body: str) -> str:
-    """画像正文去掉证据（原话都在证据脚注里）和说明，只剩结论。"""
+    """画像正文去掉证据（原话都在证据脚注里）、说明和「关于我」里的个人信息，只剩结论。
+
+    访谈和聊聊发的就是这些（profile.delta-split.md 第 2 节）。
+    """
     kept: list[str] = []
-    in_evidence = False
+    in_evidence = in_private = False
     for line in body.replace("\r\n", "\n").split("\n"):
+        if line.startswith("#") or line.startswith("---"):
+            in_private = False
         if line.startswith("## "):
             in_evidence = line.strip() == "## 证据"
+        if line.strip() == PRIVATE_NOTE:
+            in_private = True
         if (
             in_evidence
+            or in_private
+            or line.startswith(EXAMPLE_MARK)
+            or line.strip() == EXAMPLES_HEADING
             or line.startswith("[^")
             or line.startswith("> 这份画像")
             or line.startswith("> 根据")
         ):
             continue
-        kept.append(_FOOTNOTE.sub("", line))
+        kept.append(scrub(_FOOTNOTE.sub("", line)))
     return "\n".join(kept).strip()
 
 

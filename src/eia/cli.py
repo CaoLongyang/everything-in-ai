@@ -583,6 +583,14 @@ def profile_run(
     click.echo(f"共 {result.observations} 条观察；原话对不上、被丢掉的 {result.dropped} 条")
     if result.rejected:
         click.echo(f"避开了你说过不像你的 {result.rejected} 条结论")
+    if result.profile.duplicates:
+        click.echo(f"和别的小节重复（证据大半相同）、被去掉的 {result.profile.duplicates} 条")
+    if result.profile.lopsided:
+        strong, weak = result.profile.tones
+        click.echo(
+            f"提示：人格部分短处写得比长处多（长处 {strong} 条、短处 {weak} 条），"
+            "可能是因为你跟 AI 聊的多是卡住的事；不像你的勾「不像我」"
+        )
     if result.skipped:
         names = "、".join(result.skipped[:5]) + ("等" if len(result.skipped) > 5 else "")
         click.echo(

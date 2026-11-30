@@ -14,7 +14,7 @@ from eia import llm
 from eia.profile import extract as extract_mod
 from eia.profile.document import ChatLink, latest_profile, read_rejected, write_profile
 from eia.profile.extract import Observation
-from eia.profile.material import ChatMaterial, collect, collect_self
+from eia.profile.material import ChatMaterial, collect, collect_self, own_rules
 from eia.profile.supplement import ensure_supplement
 from eia.profile.synth import Profile, synthesize
 from eia.schema.vault import load_config
@@ -119,7 +119,7 @@ def run_profile(
     previous = latest_profile(root)
     rejected = read_rejected(previous)
     titles = {m.chat.id: m.chat.title for m in plan.materials}
-    profile = synthesize(client, observations, rejected, titles=titles)
+    profile = synthesize(client, observations, rejected, titles=titles, own_rules=own_rules(root))
     links = {m.chat.id: ChatLink(m.chat.title, m.chat.path.stem) for m in plan.materials}
     path = write_profile(
         root,
