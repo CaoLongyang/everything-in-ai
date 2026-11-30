@@ -31,7 +31,7 @@
 | chat-reader | `chat-reader.md`、`chat-reader.delta-paste.md`（V2：标出文字来源） | 把对话读回来给其他模块分析 | ✅ |
 | headline-radar | `headline-radar.md`、`headline-radar.delta-sources.md`（新闻源扩展） | 新闻雷达：多家媒体都报道的大事 | ✅ |
 | scheduler | `scheduler.md` | 每天定时自动运行 | ✅ |
-| interest-digest | `interest-digest.md` | 从对话生成兴趣、按兴趣挑新闻、评价 | ✅；`min_score` 校准在 V2 |
+| interest-digest | `interest-digest.md`、`interest-digest.delta-layers.md`（V2：兴趣分两层、气泡选择、min_score 校准，草案） | 从对话生成兴趣、按兴趣挑新闻、评价 | ✅；`min_score` 校准在 V2 |
 | storage | `storage.md` | SQLite 数据库和全文搜索 | ✅ |
 | web-clip | `web-clip.md` | 浏览器剪藏插件的模板，剪下的网页直接合规 | ✅ |
 | profile | `profile.md`、`profile.delta-format.md`（细分章节）、`profile.delta-layout.md`（排版）、`profile.delta-skip.md`（坏批次跳过）、`profile.delta-v2b.md`（访谈和补充、时间感、想做的清单）、`profile.delta-sampling.md`（观察太多时按时间均匀挑）、`profile.delta-split.md`（拆成记忆和人格）、`profile.delta-persona-groups.md`（记忆只写事实、人格按七组、未解问题单独存） | 个人画像：AI 读你说过的话，写「数字化的你」 | 🔄 V2 |
