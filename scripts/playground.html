@@ -107,8 +107,12 @@ label.check { display: inline-flex; gap: 6px; align-items: center; color: var(--
 .hl details { grid-column: 2; margin-top: 6px; font-size: 13.5px; color: var(--muted); }
 .hl details ul { margin: 6px 0 0; padding-left: 18px; }
 .hl .why { color: var(--muted); font: 12.5px var(--mono); margin-top: 4px; }
-.hl .acts { display: flex; gap: 6px; margin-top: 6px; }
-.hl .acts button { font-size: 12.5px; padding: 2px 8px; }
+.quiet-acts { display: flex; gap: 2px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.quiet-acts button { border: none; background: none; padding: 2px 6px; margin-left: -6px; margin-right: 6px; font-size: 13px; color: var(--muted); border-radius: 3px; }
+.quiet-acts button:hover { color: var(--ink); background: var(--line2); }
+.quiet-acts button.on { color: var(--ink); font-weight: 600; }
+.quiet-acts button.on::before { content: "✓ "; }
+.quiet-acts button.on.no { color: var(--bad); }
 .hl .tag { display: inline-block; font: 400 12px/1.6 var(--sans, inherit); padding: 0 6px; border-radius: 4px; background: var(--line2); color: var(--ink2); margin-right: 6px; vertical-align: middle; }
 .hl .tag.explore { background: var(--accent); color: var(--bg); }
 .hl-group { margin-top: 18px; }
@@ -134,10 +138,6 @@ label.check { display: inline-flex; gap: 6px; align-items: center; color: var(--
 .pick .t a:hover { text-decoration: underline; }
 .pick .m { color: var(--ink2); font-size: 13.5px; margin: 4px 0 8px; }
 .pick .m b { color: var(--ink); }
-.pick .rate { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.pick .rate button { padding: 4px 12px; font-size: 13px; }
-.pick .rate button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-.pick .rate button.on.no { background: var(--bad); border-color: var(--bad); color: #fff; }
 .pick details { margin-top: 8px; font-size: 13px; color: var(--muted); }
 .pick details .row input[type=text] { flex: 1 1 200px; padding: 4px 8px; font-size: 13px; }
 .pick details select { padding: 3px 6px; font-size: 13px; }
@@ -398,7 +398,7 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
           <div class="block" id="whyBlock" hidden>
             <div class="sec-head"><h3>推荐是怎么算的</h3><span>只在你的电脑上算</span></div>
             <p class="formula">推荐分 = <b>方向权重</b> × <b>和你兴趣的相似度</b></p>
-            <p class="hint">权重高的方向排在上面。点开一条 +0.05，👍 +0.15，👎 −0.15，「不看这类」变成 0；很久不碰的方向每天往回落 2%。</p>
+            <p class="hint">权重高的方向排在上面。点开一条 +0.05，「多看这类」+0.15，「少看这类」−0.15，「不看这类」变成 0；很久不碰的方向每天往回落 2%。</p>
             <div id="whyBars"></div>
             <h4 class="why-h">最近改了权重的</h4>
             <div id="whyRecent"></div>
@@ -1002,7 +1002,7 @@ async function refreshHome() {
   run("headlines_list"); run("digest_picks"); loadRecentChats();
 }
 
-const ACT_NAME = { open: "点开了", like: "👍 想多看", dislike: "👎 没兴趣", hide: "不看这类", restore: "恢复了" };
+const ACT_NAME = { open: "点开了", like: "多看这类", dislike: "少看这类", hide: "不看这类", restore: "恢复了" };
 const fmt = (x) => (x || 0).toFixed(2);
 const signed = (x) => (x > 0 ? "+" : x < 0 ? "−" : "±") + Math.abs(x || 0).toFixed(2);
 const hlOpened = new Set(), hlGroupOpen = new Set();
@@ -1011,7 +1011,7 @@ function hlItem(e, n) {
   const why = hlData.classified && e.interest
     ? `<div class="why">${esc(e.direction)} 权重 ${fmt(e.weight)} × 和「${esc(e.interest)}」相似 ${fmt(e.similarity)} = ${fmt(e.score)}</div>` : "";
   const tags = (e.explore ? `<span class="tag explore">换换口味</span>` : "") + (hlData.classified ? `<span class="tag">${esc(e.direction)}</span>` : "");
-  const acts = hlData.classified ? `<div class="acts"><button data-ev="like" data-k="${esc(e.id)}" data-d="${esc(e.direction)}">👍 想多看这类</button><button data-ev="dislike" data-k="${esc(e.id)}" data-d="${esc(e.direction)}">👎 没兴趣</button></div>` : "";
+  const acts = hlData.classified ? `<div class="quiet-acts"><button data-ev="like" data-k="${esc(e.id)}" data-d="${esc(e.direction)}">多看这类</button><button data-ev="dislike" data-k="${esc(e.id)}" data-d="${esc(e.direction)}">少看这类</button></div>` : "";
   return `<div class="hl"><div class="n">${String(n).padStart(2, "0")}</div><div><h4>${tags}${esc(e.title)}</h4>
       <div class="m"><b>${e.count} 家媒体</b>在报道 · ${esc(e.sources.slice(0, 3).map((x) => x.publisher).join("、"))}${e.sources.length > 3 ? " 等" : ""} · ${esc((e.created || "").slice(0, 10))}</div>${why}${acts}</div>
       <details data-k="${esc(e.id)}" data-d="${esc(e.direction)}"><summary>看看各家怎么报道</summary><ul>${e.sources.map((x) => `<li><b>${esc(x.publisher)}</b> · <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a></li>`).join("")}</ul></details></div>`;
@@ -1068,7 +1068,7 @@ function drawWhy() {
       <span class="c ${w.change > 0 ? "up" : ""}">${fmt(w.value)}${Math.abs(w.change) >= 0.005 ? (w.change > 0 ? " ↑" : " ↓") + Math.abs(w.change).toFixed(2) : ""}</span></div>`).join("");
   $("#whyRecent").innerHTML = hlData.recent.length
     ? hlData.recent.map((r) => `<div>${esc(r.time.slice(5, 10))} ${ACT_NAME[r.action] || esc(r.action)}${r.title ? `「${esc(r.title.slice(0, 30))}」` : ""}（${esc(r.direction)} ${signed(r.delta)}）</div>`).join("")
-    : `<div>还没有。点开大事、点 👍 👎，这里会记下来。</div>`;
+    : `<div>还没有。点开大事、点「多看这类」「少看这类」，这里会记下来。</div>`;
   $("#whyExplore").textContent = hlData.explore
     ? `最上面「换换口味」那条来自你平时少看的方向（${hlData.explore.direction}，权重 ${fmt(hlData.explore.weight)}），免得越看越窄。`
     : "";
@@ -1463,7 +1463,7 @@ function drawPicks(r) {
   box.innerHTML = r.picks.map((p, i) => `<div class="pick" data-i="${i}">
       <div class="t"><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.title)}</a></div>
       <div class="m">因为你关注 <b>${esc(p.interest)}</b> · ${esc(p.publisher)} · ${esc(p.published.slice(5, 10))}</div>
-      <div class="rate">
+      <div class="rate quiet-acts">
         <button data-v="yes" class="${p.relevant === true ? "on" : ""}">有用</button>
         <button data-v="no" class="${p.relevant === false ? "on no" : ""}">没用</button>
         <span class="hint" style="margin:0" data-state></span>
