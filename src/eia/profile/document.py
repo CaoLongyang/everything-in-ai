@@ -13,7 +13,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from eia.profile import interview
 from eia.profile.extract import Observation
 from eia.profile.synth import (
     ABOUT,
@@ -256,10 +255,11 @@ def render_body(
 
 
 def _thin(profile: Profile) -> list[str]:
-    """材料还很少的方面：人格七组里空着的，加上还不清楚的地方涉及的方面。只写名字，不写问句。"""
-    names = list(profile.thin)
-    names += [interview.ASPECT_NAMES[a] for a, _ in profile.gaps if a in interview.ASPECT_NAMES]
-    return list(dict.fromkeys(names))
+    """材料还很少的方面：人格七组里空着的组。只写名字，不写问句。
+
+    不按「还不清楚的地方」涉及的方面列：一个方面有一处不清楚，不等于这方面材料少。
+    """
+    return list(dict.fromkeys(profile.thin))
 
 
 def _has_content(chapter: Chapter, profile: Profile) -> bool:

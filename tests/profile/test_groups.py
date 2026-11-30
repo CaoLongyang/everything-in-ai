@@ -74,7 +74,7 @@ def test_F18_47_gaps_are_stored_not_written(vault: Path) -> None:
     text = result.path.read_text(encoding="utf-8")
     assert "## 未解问题" not in text
     [line] = [x for x in text.splitlines() if x.startswith("> 这些方面材料还很少：")]
-    assert "亲密关系" in line and "求学" in line and "？" not in line
+    assert "亲密关系" in line and "求学" not in line and "？" not in line
     stored = [(g.aspect, g.text) for g in gaps_mod.all_gaps(vault)]
     assert stored == [
         ("school", "为什么选现在的专业"),  # 重复的、问句、提到没答的、不认识的方面都没存
