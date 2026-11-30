@@ -15,7 +15,7 @@ MIN_TERM_CHARS = 2  # 太短的原词（一个字）不换，免得误伤
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _PHONE = re.compile(r"(?<![\d-])\+?\d{2,4}[ -]\d{3,4}[ -]\d{4}(?![\d-])")
-_LONG_NUMBER = re.compile(r"\d{6,}")
+_LONG_NUMBER = re.compile(r"(?<![\d.])\d{6,}")  # 小数点后面的（0.135792）不算
 # 指人的「他」「她」，不含「其他」「他们」「他人」
 _THIRD_PERSON = re.compile(r"(?<!其)[他她](?![们人])")
 

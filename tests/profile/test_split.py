@@ -80,6 +80,7 @@ def test_F18_37_scrub_rules() -> None:
     assert scrub(text, ["小明", "x"]) == (
         f"学号 {HIDDEN}，电话 {HIDDEN}，邮箱 {HIDDEN}，2026-11-27 买了车，叫{HIDDEN}"
     )
+    assert scrub("概率 0.1353352 怎么来的") == "概率 0.1353352 怎么来的"  # 小数不是个人信息
     assert first_person("他要求讲细，其他人和他们不管") == "我要求讲细，其他人和他们不管"
 
 
