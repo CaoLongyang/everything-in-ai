@@ -128,9 +128,17 @@ label.check { display: inline-flex; gap: 6px; align-items: center; color: var(--
 .bar .c { font: 12px var(--mono); color: var(--muted); text-align: right; }
 .bar .c.up { color: var(--good); }
 #whyRecent div { font-size: 12.5px; color: var(--ink2); padding: 2px 0; }
-.recent button { display: flex; width: 100%; justify-content: space-between; gap: 12px; text-align: left; border: none; border-bottom: 1px solid var(--line2); border-radius: 0; background: none; padding: 10px 0; white-space: normal; }
-.recent button:hover { color: var(--accent); }
-.recent .d { color: var(--muted); font: 12.5px var(--mono); flex: none; }
+.why-btn { margin-left: auto; font-size: 12.5px; padding: 2px 10px; border-radius: 999px; color: var(--muted); }
+.why-btn[aria-expanded="true"] { color: var(--ink); border-color: var(--ink); }
+#hlMore:not([hidden]) + .why-btn { margin-left: 0; }
+.side-sticky { position: sticky; top: 84px; max-height: calc(100vh - 110px); overflow-y: auto; }
+.pop { position: fixed; z-index: 20; width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 120px); overflow-y: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 18px 8px; box-shadow: 0 10px 32px rgba(0, 0, 0, .18); }
+.pop-head { display: flex; gap: 10px; align-items: baseline; }
+.pop-head h3 { margin: 0; font-size: 15px; }
+.pop-head span { color: var(--muted); font-size: 13px; }
+.pop-head .x { margin-left: auto; border: none; background: none; color: var(--muted); padding: 0 4px; font-size: 18px; }
+.more-dirs { margin-top: 14px; }
 
 /* 今天：为你挑的 */
 .pick { padding: 14px 0; border-bottom: 1px solid var(--line2); }
@@ -312,6 +320,7 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
 
 @media (max-width: 980px) {
   .cols, .welcome, .manage, .files { grid-template-columns: 1fr; gap: 28px; }
+  .side-sticky { position: static; max-height: none; overflow: visible; }
   .side, .manage .menu { position: static; max-height: 50vh; }
   .manage .menu { flex-direction: row; overflow-x: auto; }
   .manage .menu button small { display: none; }
@@ -386,17 +395,13 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
       <div class="cols">
         <div>
           <div class="block">
-            <div class="sec-head"><h3>大事</h3><span>很多家媒体同时在报道的新闻，按你的兴趣方向分组</span><button class="link more" id="hlMore" hidden></button></div>
+            <div class="sec-head"><h3>大事</h3><span>很多家媒体同时在报道的新闻，按你的兴趣方向分组</span><button class="link more" id="hlMore" hidden></button><button class="why-btn" id="whyBtn" hidden aria-expanded="false" aria-controls="whyBlock">为什么这样排？</button></div>
             <div id="hlList"><div class="empty">加载中……</div></div>
           </div>
-          <div class="block">
-            <div class="sec-head"><h3>最近的对话</h3><span>你最近 7 天聊过的</span><button class="link more" data-goto-tab="find">全部对话 →</button></div>
-            <div id="recentChats" class="recent"><div class="empty">加载中……</div></div>
-          </div>
         </div>
-        <div>
-          <div class="block" id="whyBlock" hidden>
-            <div class="sec-head"><h3>推荐是怎么算的</h3><span>只在你的电脑上算</span></div>
+        <div class="side-sticky">
+          <div class="pop" id="whyBlock" hidden role="dialog" aria-label="推荐是怎么算的">
+            <div class="pop-head"><h3>推荐是怎么算的</h3><span>只在你的电脑上算</span><button class="x" id="whyClose" title="关闭（Esc）">×</button></div>
             <p class="formula">推荐分 = <b>方向权重</b> × <b>和你兴趣的相似度</b></p>
             <p class="hint">权重高的方向排在上面。点开一条 +0.05，「多看这类」+0.15，「少看这类」−0.15，「不看这类」变成 0；很久不碰的方向每天往回落 2%。</p>
             <div id="whyBars"></div>
@@ -999,13 +1004,15 @@ async function refreshHome() {
   if (fresh) return;
   const d = new Date();
   $("#todayMeta").textContent = `${d.getMonth() + 1} 月 ${d.getDate()} 日 星期${"日一二三四五六"[d.getDay()]} · 知识库里有 ${chats} 个对话`;
-  run("headlines_list"); run("digest_picks"); loadRecentChats();
+  run("headlines_list"); run("digest_picks");
 }
 
 const ACT_NAME = { open: "点开了", like: "多看这类", dislike: "少看这类", hide: "不看这类", restore: "恢复了" };
 const fmt = (x) => (x || 0).toFixed(2);
 const signed = (x) => (x > 0 ? "+" : x < 0 ? "−" : "±") + Math.abs(x || 0).toFixed(2);
 const hlOpened = new Set(), hlGroupOpen = new Set();
+const HL_DIRS = 6;  // 默认只显示权重最高的几个方向，其余收进「还有 n 个方向」
+let hlAllDirs = false;
 
 function hlItem(e, n) {
   const why = hlData.classified && e.interest
@@ -1020,7 +1027,8 @@ function hlItem(e, n) {
 function drawHeadlines() {
   const box = $("#hlList"), more = $("#hlMore");
   const total = hlData.groups.reduce((n, g) => n + g.items.length, 0) + (hlData.explore ? 1 : 0);
-  $("#whyBlock").hidden = !hlData.classified;
+  $("#whyBtn").hidden = !hlData.classified;
+  if (!hlData.classified) closeWhy();
   if (!total) { box.innerHTML = `<div class="empty">还没有大事。到「管理 → 新闻雷达」运行一次，或者设置每天自动运行。</div>`; more.hidden = true; return; }
   if (!hlData.classified) {
     const all = hlData.groups.flatMap((g) => g.items);
@@ -1033,16 +1041,20 @@ function drawHeadlines() {
     let n = 0, html = "";
     if (hlData.explore) html += hlItem(hlData.explore, ++n);
     const open = hlData.groups.filter((g) => !g.hidden), hidden = hlData.groups.filter((g) => g.hidden);
-    for (const g of open) {
-      const all = hlGroupOpen.has(g.direction), shown = all ? g.items : g.items.slice(0, 3);
+    const dirs = hlAllDirs ? open : open.slice(0, HL_DIRS);
+    for (const g of dirs) {
+      const all = hlGroupOpen.has(g.direction), shown = all ? g.items : g.items.slice(0, 1);
       html += `<div class="hl-group"><div class="gh"><h4>${esc(g.direction)}</h4><span class="w">权重 ${fmt(g.weight)} · ${g.items.length} 条</span><button class="link" data-ev="hide" data-d="${esc(g.direction)}">不看这类</button></div>
         ${shown.map((e) => hlItem(e, ++n)).join("")}
-        ${g.items.length > 3 ? `<button class="link" data-more="${esc(g.direction)}">${all ? "收起" : `看全部 ${g.items.length} 条 →`}</button>` : ""}</div>`;
+        ${g.items.length > 1 ? `<button class="link" data-more="${esc(g.direction)}">${all ? "收起" : `这个方向还有 ${g.items.length - 1} 条 →`}</button>` : ""}</div>`;
     }
+    if (open.length > HL_DIRS) html += `<button class="link more-dirs" id="hlDirs">${hlAllDirs ? `只看前 ${HL_DIRS} 个方向` : `还有 ${open.length - HL_DIRS} 个方向 →`}</button>`;
     if (hidden.length) html += `<details class="hl-group"><summary>收起的方向（${hidden.length}）</summary>${hidden.map((g) => `<div class="hl-group"><div class="gh"><h4>${esc(g.direction)}</h4><span class="w">${g.items.length} 条</span><button class="link" data-ev="restore" data-d="${esc(g.direction)}">恢复</button></div>${g.items.map((e) => hlItem(e, ++n)).join("")}</div>`).join("")}</details>`;
     box.innerHTML = html;
   }
   box.querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", () => hlEvent(b.dataset.ev, b.dataset.k || "", b.dataset.d)));
+  const dirsBtn = box.querySelector("#hlDirs");
+  if (dirsBtn) dirsBtn.addEventListener("click", () => { hlAllDirs = !hlAllDirs; drawHeadlines(); });
   box.querySelectorAll("[data-more]").forEach((b) => b.addEventListener("click", () => {
     const d = b.dataset.more;
     if (hlGroupOpen.has(d)) hlGroupOpen.delete(d); else hlGroupOpen.add(d);
@@ -1087,17 +1099,25 @@ $("#hlClear").addEventListener("click", async () => {
   run("headlines_list");
 });
 
-async function loadRecentChats() {
-  const box = $("#recentChats");
-  const r = await api("conversations");
-  if (r.error) { box.innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
-  const week = Date.now() - 7 * 864e5;
-  const recentOnes = r.conversations.filter((c) => Date.parse(c.updated) >= week).slice(0, 8);
-  const list = recentOnes.length ? recentOnes : r.conversations.slice(0, 5);
-  box.innerHTML = (recentOnes.length ? "" : `<div class="empty">最近 7 天没有新导入的对话，下面是最近的几个。</div>`) +
-    list.map((c) => `<button data-p="${esc(c.path)}"><span>${esc(c.title)}</span><span class="d">${esc(AI_NAME[c.platform] || c.platform)} · ${esc((c.updated || "").slice(5, 10))}</span></button>`).join("");
-  box.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { showTab("find", "chats"); openConv(b.dataset.p); }));
+// 「为什么这样排？」浮层：贴在按钮下面，点外面、按 Esc、点 × 都会关
+function placeWhy() {
+  const pop = $("#whyBlock"), r = $("#whyBtn").getBoundingClientRect();
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  const left = Math.max(16, Math.min(r.right - w, window.innerWidth - w - 16));
+  const below = r.bottom + 8;
+  const top = below + h > window.innerHeight - 16 ? Math.max(76, window.innerHeight - h - 16) : below;
+  pop.style.left = left + "px"; pop.style.top = top + "px";
 }
+function openWhy() { $("#whyBlock").hidden = false; $("#whyBtn").setAttribute("aria-expanded", "true"); placeWhy(); }
+function closeWhy() { $("#whyBlock").hidden = true; $("#whyBtn").setAttribute("aria-expanded", "false"); }
+$("#whyBtn").addEventListener("click", (ev) => { ev.stopPropagation(); if ($("#whyBlock").hidden) openWhy(); else closeWhy(); });
+$("#whyClose").addEventListener("click", closeWhy);
+document.addEventListener("click", (ev) => {
+  if (!$("#whyBlock").hidden && ev.target.isConnected && !$("#whyBlock").contains(ev.target)) closeWhy();
+});
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !$("#whyBlock").hidden) closeWhy(); });
+window.addEventListener("resize", () => { if (!$("#whyBlock").hidden) placeWhy(); });
+window.addEventListener("scroll", () => { if (!$("#whyBlock").hidden) placeWhy(); }, { passive: true });
 
 function drawVault(r) {
   const box = $("#overview");
