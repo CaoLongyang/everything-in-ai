@@ -17,6 +17,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from eia.chat.source import normalize
 from eia.llm import Client
 from eia.privacy import first_person, scrub
 from eia.profile.extract import Observation
@@ -25,6 +26,7 @@ from eia.profile.prompts import (
     PART_AI,
     PART_MEMORY_A,
     PART_MEMORY_B,
+    PART_MEMORY_C,
     PART_PERSONA,
 )
 
@@ -32,6 +34,7 @@ SYNTH_CHARS = 120_000  # 一次汇总最多发这么多字的观察（约 8 万 
 QUOTE_CHARS = 60
 MAX_LABELS = 5
 MAX_EXAMPLES = 5
+MIN_EXAMPLE_CHARS = 6  # 太短的原话（「礼貌」）看不出说话方式，不当示例
 INTEREST = "interest"
 
 Confidence = Literal["高", "中", "低"]
@@ -81,7 +84,8 @@ CHAPTERS: tuple[tuple[str, str, Part, tuple[tuple[str, str], ...]], ...] = (
 )
 _REQUESTS = (
     (PART_MEMORY_A, ("about", "now", "relations", "career")),
-    (PART_MEMORY_B, ("interests", "wishes", "decisions", "timeline")),
+    (PART_MEMORY_B, ("interests",)),  # 兴趣单独一次：和后三章放一起时 AI 常把后三章空着
+    (PART_MEMORY_C, ("wishes", "decisions", "timeline")),
     (PART_PERSONA, ("rules", "identity", "voice", "groups", "hidden")),
 )
 DATED = ("decisions", "timeline")  # 这两章的要点按 when 排，前面写时间
@@ -439,7 +443,7 @@ def _examples(ids: list[str], by_id: dict[str, Observation]) -> list[str]:
     for raw in ids:
         obs = by_id.get(raw.strip())
         quote = next((q for q in obs.quotes if q.kind != "ai"), None) if obs else None
-        if quote is not None:
+        if quote is not None and len(normalize(quote.text)) >= MIN_EXAMPLE_CHARS:
             found.append(" ".join(quote.text.split()))
     return list(dict.fromkeys(found))[:MAX_EXAMPLES]
 

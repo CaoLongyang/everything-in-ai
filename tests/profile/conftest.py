@@ -25,6 +25,7 @@ from eia.profile.prompts import (
     PART_AI,
     PART_MEMORY_A,
     PART_MEMORY_B,
+    PART_MEMORY_C,
     PART_PERSONA,
 )
 from eia.schema.vault import CONFIG_NAME, init_vault
@@ -400,7 +401,8 @@ def _persona(ids: list[str], n: int) -> dict[str, Any]:
 
 PART_REPLIES: dict[str | None, Callable[[list[str], int], dict[str, Any]]] = {
     PART_MEMORY_A: _memory_a,
-    PART_MEMORY_B: _memory_b,
+    PART_MEMORY_B: _memory_b,  # 两次请求用同一份回复：不属于这次的小节程序会丢掉
+    PART_MEMORY_C: _memory_b,
     PART_PERSONA: _persona,
 }
 

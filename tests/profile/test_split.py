@@ -60,8 +60,8 @@ def test_F18_37_private_points_stay_in_about(vault: Path, model: FakeModel) -> N
     result = _run(vault)
     text = result.path.read_text(encoding="utf-8")
     assert text.count(PRIVATE_POINT) == 1 and PRIVATE_POINT in _section(text, "关于我")
-    first, second, third = model.synth_prompts
-    assert PRIVATE_POINT not in second and PRIVATE_POINT not in third
+    first, *later = model.synth_prompts
+    assert len(later) == 3 and not any(PRIVATE_POINT in p for p in later)
     [ai] = model.ai_prompts
     assert SECRET_ID not in ai and SECRET_NAME not in ai
     after = text[text.index("\n# 第二部分　人格\n") :].split("\n## 证据\n")[0]
@@ -178,7 +178,8 @@ def test_F18_41_duplicates_and_questions(vault: Path) -> None:
 
 def test_F18_42_later_requests_see_earlier_points(vault: Path, model: FakeModel) -> None:
     result = _run(vault)
-    first, second, third = model.synth_prompts
+    first, second, history, third = model.synth_prompts  # 兴趣、后三章分开请求
+    assert "\n- 你读神学" in history and "\n- 你在找房子" in history
     assert "已经写过的要点" not in first
     assert "\n- 你在找房子" in second and "你读神学" not in second
     assert "\n- 你在找房子" in third and "\n- 你读神学" in third
@@ -187,6 +188,11 @@ def test_F18_42_later_requests_see_earlier_points(vault: Path, model: FakeModel)
     assert "你读神学" not in ai and "[O" not in ai  # 不发记忆的其他部分和观察
     [example] = sub(result, "voice").examples  # O999 不存在，重复的只留一个
     assert example == OWN_JAVA[:20]  # 观察里核对过的原话，不是 AI 写的句子
+    by_id = {
+        "O1": _obs("a", "2026-11-01", quote="礼貌"),
+        "O2": _obs("a", "2026-11-01", quote="先讲概念再给答案"),
+    }
+    assert synth_mod._examples(["O1", "O2"], by_id) == ["先讲概念再给答案"]  # 太短的不当示例
 
 
 # ---------- F18-43 各版「不像我」都认、缓存不作废 ----------
