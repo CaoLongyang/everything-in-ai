@@ -12,9 +12,11 @@ from pathlib import Path
 
 from eia import llm
 from eia.profile import extract as extract_mod
+from eia.profile import gaps as gaps_mod
+from eia.profile import interview
 from eia.profile.document import ChatLink, latest_profile, read_rejected, write_profile
 from eia.profile.extract import Observation
-from eia.profile.material import ChatMaterial, collect, collect_self, own_rules
+from eia.profile.material import PROFILE_DIR, ChatMaterial, collect, collect_self, own_rules
 from eia.profile.supplement import ensure_supplement
 from eia.profile.synth import Profile, synthesize
 from eia.schema.vault import load_config
@@ -59,6 +61,7 @@ class Result:
     rejected: int
     counts: dict[str, int] = field(default_factory=dict)  # 每章的要点数
     skipped: list[str] = field(default_factory=list)  # 这次没分析成的对话标题，下次重试
+    gaps: int = 0  # 新存进数据库的「还不清楚的地方」
 
 
 def default_since(until: dt.date, months: int = DEFAULT_MONTHS) -> dt.date:
@@ -120,6 +123,12 @@ def run_profile(
     rejected = read_rejected(previous)
     titles = {m.chat.id: m.chat.title for m in plan.materials}
     profile = synthesize(client, observations, rejected, titles=titles, own_rules=own_rules(root))
+    # 还不清楚的地方：不想聊的、跳过的、还没想好的先过滤掉（persona-groups 第 4 节）
+    settings_path = root / PROFILE_DIR / interview.SETTINGS
+    settings = (
+        interview.read_settings(settings_path) if settings_path.exists() else interview.Settings()
+    )
+    profile.gaps = gaps_mod.keep(profile.gaps, settings, interview.read_rounds(root))
     links = {m.chat.id: ChatLink(m.chat.title, m.chat.path.stem) for m in plan.materials}
     path = write_profile(
         root,
@@ -133,8 +142,11 @@ def run_profile(
         now=now or dt.datetime.now(dt.UTC),
         tz=tz,
     )
+    when = now or dt.datetime.now(dt.UTC)
+    saved_gaps = gaps_mod.save(root, profile.gaps, profile=path.stem, now=when)
     return Result(
         path=path,
+        gaps=saved_gaps,
         profile=profile,
         observations=len(observations),
         dropped=extracted.dropped,

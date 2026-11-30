@@ -64,7 +64,7 @@ def test_F18_37_private_points_stay_in_about(vault: Path, model: FakeModel) -> N
     assert PRIVATE_POINT not in second and PRIVATE_POINT not in third
     [ai] = model.ai_prompts
     assert SECRET_ID not in ai and SECRET_NAME not in ai
-    after = text[text.index("\n# 第二部分　人格\n") : text.index("\n## 未解问题\n")]
+    after = text[text.index("\n# 第二部分　人格\n") :].split("\n## 证据\n")[0]
     for secret in (SECRET_NAME, SECRET_ID, "someone@example.com"):
         assert secret not in after
     assert "你是虚构的学生（已省略），学号 （已省略）" in after
@@ -97,7 +97,7 @@ def test_F18_38_hard_rules_need_three_chats(vault: Path) -> None:
     result = _run(vault)
     assert [p.text for p in sub(result, "rules").points] == ["你几乎总是先问为什么"]
     assert "只有一个对话的硬规则" in [p.text for p in sub(result, "thinking").points]
-    assert "没处放的硬规则" in result.profile.open_questions
+    assert "没处放的硬规则" not in result.path.read_text(encoding="utf-8")
     rules = _section(result.path.read_text(encoding="utf-8"), "第 0 层　硬规则")
     assert "- 我不在周日做作业（你自己写的）\n- 不熬夜（你自己写的）\n" in rules
 
@@ -168,10 +168,9 @@ def test_F18_41_duplicates_and_questions(vault: Path) -> None:
     assert "你读神学" in text  # 决策和兴趣用同一条证据不算重复
     assert "跨话题的同一种劲头" in text  # 「没意识到的你」不比
     assert result.profile.duplicates == 2
-    assert result.profile.open_questions.count("一个问题") == 1
-    assert "一个问题吗" not in result.profile.open_questions
-    different = ["你为什么来马来西亚？", "最喜欢哪本书", "以后想住在哪座城市"]
-    assert synth_mod._distinct([*different, "你为什么来马来西亚读书？"]) == different
+    different = [("school", "为什么选现在的专业"), ("now", "最喜欢哪本书"), ("now", "想住哪座城市")]
+    again = ("school", "为什么选了现在的专业")
+    assert synth_mod._distinct_gaps([*different, again]) == different
 
 
 # ---------- F18-42 请求之间怎么传 ----------

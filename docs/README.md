@@ -34,7 +34,7 @@
 | interest-digest | `interest-digest.md` | 从对话生成兴趣、按兴趣挑新闻、评价 | ✅；`min_score` 校准在 V2 |
 | storage | `storage.md` | SQLite 数据库和全文搜索 | ✅ |
 | web-clip | `web-clip.md` | 浏览器剪藏插件的模板，剪下的网页直接合规 | ✅ |
-| profile | `profile.md`、`profile.delta-format.md`（细分章节）、`profile.delta-layout.md`（排版）、`profile.delta-skip.md`（坏批次跳过）、`profile.delta-v2b.md`（访谈和补充、时间感、想做的清单）、`profile.delta-sampling.md`（观察太多时按时间均匀挑）、`profile.delta-split.md`（拆成记忆和人格）、`profile.delta-persona-groups.md`（记忆只写事实、人格按七组、未解问题单独存，草案） | 个人画像：AI 读你说过的话，写「数字化的你」 | 🔄 V2 |
+| profile | `profile.md`、`profile.delta-format.md`（细分章节）、`profile.delta-layout.md`（排版）、`profile.delta-skip.md`（坏批次跳过）、`profile.delta-v2b.md`（访谈和补充、时间感、想做的清单）、`profile.delta-sampling.md`（观察太多时按时间均匀挑）、`profile.delta-split.md`（拆成记忆和人格）、`profile.delta-persona-groups.md`（记忆只写事实、人格按七组、未解问题单独存） | 个人画像：AI 读你说过的话，写「数字化的你」 | 🔄 V2 |
 | study-gaps | `study-gaps.md` | 学习弱点清单：从「没看懂 / 为什么」找出反复卡住的概念 | ✅ V2（先不跑真实数据） |
 
 ## docs/adr/：实现中做的决定

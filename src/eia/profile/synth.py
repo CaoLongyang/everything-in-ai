@@ -31,7 +31,6 @@ from eia.profile.prompts import (
 SYNTH_CHARS = 120_000  # 一次汇总最多发这么多字的观察（约 8 万 token）；超过时按月均匀挑
 QUOTE_CHARS = 60
 MAX_LABELS = 5
-MAX_QUESTIONS = 8
 MAX_EXAMPLES = 5
 INTEREST = "interest"
 
@@ -63,25 +62,27 @@ CHAPTERS: tuple[tuple[str, str, Part, tuple[tuple[str, str], ...]], ...] = (
     ("rules", "第 0 层　硬规则", PERSONA, (("rules", ""),)),
     ("identity", "第 1 层　身份", PERSONA, (("identity", ""),)),
     ("voice", "第 2 层　说话方式", PERSONA, (("voice", ""),)),
+    # 作者给的 20 条性格清单归成的七组（profile.delta-persona-groups.md 第 2 节）
     (
-        "thinking",
-        "第 3 层　怎么想、怎么做决定",
+        "groups",
+        "第 3 层　七个方面",
         PERSONA,
         (
             ("values", "价值观"),
-            ("thinking", "思考方式"),
-            ("deciding", "决策模式"),
-            ("strengths", "长处"),
-            ("emotions", "情绪"),
+            ("thinking", "怎么想、怎么做决定"),
+            ("emotions", "情绪和压力"),
+            ("people", "和人相处"),
+            ("intimacy", "亲密关系"),
+            ("doing", "做事和承诺"),
+            ("outlook", "看自己、看世界"),
         ),
     ),
-    ("people", "第 4 层　怎么对人", PERSONA, (("people", ""),)),
     ("hidden", "你可能没意识到的你", PERSONA, (("hidden", ""),)),
 )
 _REQUESTS = (
     (PART_MEMORY_A, ("about", "now", "relations", "career")),
     (PART_MEMORY_B, ("interests", "wishes", "decisions", "timeline")),
-    (PART_PERSONA, ("rules", "identity", "voice", "thinking", "people", "hidden")),
+    (PART_PERSONA, ("rules", "identity", "voice", "groups", "hidden")),
 )
 DATED = ("decisions", "timeline")  # 这两章的要点按 when 排，前面写时间
 TIMELINE = "timeline"
@@ -95,9 +96,15 @@ RULES_MIN_CHATS = 3  # 硬规则至少几个不同对话（profile.delta-split.m
 MAX_RULES = 7
 ABOUT = "about"
 VOICE = "voice"
-_RULE_FALLBACKS = ("values", "thinking", "deciding", "strengths", "emotions", "people")
+GROUPS = "groups"
+GROUP_KEYS = ("values", "thinking", "emotions", "people", "intimacy", "doing", "outlook")
+GROUP_MAX = 3  # 七组每组最多几条
+_RULE_FALLBACKS = GROUP_KEYS
+# 记忆只写事实：出现这些描述人的说法就丢掉（profile.delta-persona-groups.md 第 1 节）
+TRAIT_WORDS = ("你似乎", "看起来", "你习惯", "你总是", "你几乎总是", "你喜欢", "你倾向", "你往往")
+MAX_GAPS = 12
 OVERLAP = 0.5  # 两条要点的证据重合超过较多那条的一半，算同一件事
-QUESTION_SIMILAR = 0.5  # 两个未解问题按字的二元组重合到这个程度算重复
+SIMILAR_TEXT = 0.5  # 两句话按字的二元组重合到这个程度算重复（还不清楚的地方、人格和记忆之间）
 _YEAR = re.compile(r"(?<!\d)((?:19|20)\d{2})(?:[-./年](\d{1,2}))?")
 
 
@@ -122,10 +129,15 @@ class _Sub(BaseModel):
     examples: list[str] = []  # 只有说话方式用：观察编号
 
 
+class _Gap(BaseModel):
+    aspect: str = ""
+    text: str = ""
+
+
 class _Reply(BaseModel):
     labels: list[str] = []
     subsections: list[_Sub]
-    open_questions: list[str] = []
+    gaps: list[_Gap] = []
     private_terms: list[str] = []
 
 
@@ -208,13 +220,24 @@ class Chapter:
 class Profile:
     labels: list[str]
     chapters: list[Chapter]
-    open_questions: list[str] = field(default_factory=list)
+    # 还不清楚的地方（方面, 说明）：不写进画像，存进数据库给聊聊用（persona-groups 第 3 节）
+    gaps: list[tuple[str, str]] = field(default_factory=list)
     system_prompt: str = ""
     guidelines: list[str] = field(default_factory=list)
     omitted: int = 0  # 超过 SYNTH_CHARS 没发出去的观察
     own_rules: list[str] = field(default_factory=list)  # 你在「我的补充」里自己写的硬规则
     private_terms: list[str] = field(default_factory=list)  # 只用来过滤，不写进文件
     duplicates: int = 0  # 证据重合、被去掉的要点
+    unsupported: int = 0  # 没有证据、或证据不够又没处放的要点，丢掉
+    memory_traits: int = 0  # 记忆里写成描述人的句子、被丢掉的要点
+    persona_repeats: int = 0  # 人格里和记忆字面很像、被丢掉的要点
+
+    @property
+    def thin(self) -> list[str]:
+        """人格七组里一条都没有的组：画像末尾列出「这些方面材料还很少」。"""
+        return [
+            s.title for c in self.chapters if c.key == GROUPS for s in c.subsections if not s.points
+        ]
 
     @property
     def points(self) -> int:
@@ -250,7 +273,7 @@ def synthesize(
         labels=[], chapters=_empty_chapters(), omitted=omitted, own_rules=list(own_rules)
     )
     chapters = {c.key: c for c in profile.chapters}
-    questions: list[str] = []
+    gaps: list[tuple[str, str]] = []
     for system, keys in _REQUESTS:
         if not numbered:
             continue
@@ -260,15 +283,18 @@ def synthesize(
             profile.labels = _labels(reply.labels)
         if system == PART_MEMORY_A:
             profile.private_terms = [t.strip() for t in reply.private_terms if t.strip()]
-        questions.extend(q.strip() for q in reply.open_questions if q.strip())
+        gaps.extend((g.aspect.strip(), g.text.strip()) for g in reply.gaps if g.text.strip())
         for sub in reply.subsections:
-            _fill(sub, [chapters[k] for k in keys], by_id, questions)
+            _fill(sub, [chapters[k] for k in keys], by_id, profile)
     for dated in chapters[DECISIONS].subsections:
         dated.points.sort(key=lambda p: p.sort_key)
     for dated in chapters[TIMELINE].subsections:
         dated.points.sort(key=lambda p: (not p.early, p.sort_key))  # 「早年」在前，按 AI 给的顺序
     profile.duplicates = _dedupe(profile)
-    profile.open_questions = _distinct(questions)[:MAX_QUESTIONS]
+    profile.persona_repeats = _drop_retold(profile)
+    for group in chapters[GROUPS].subsections:  # 去重之后再限量：被去掉的不占名额
+        group.points = group.points[:GROUP_MAX]
+    profile.gaps = _distinct_gaps(gaps)[:MAX_GAPS]
     _scrub_persona(profile)
     if profile.points or profile.own_rules:
         instructions = client.complete_json(summary_text(profile), _Instructions, system=PART_AI)
@@ -342,7 +368,7 @@ def _labels(raw: list[str]) -> list[str]:
 
 
 def _fill(
-    sub: _Sub, chapters: list[Chapter], by_id: dict[str, Observation], questions: list[str]
+    sub: _Sub, chapters: list[Chapter], by_id: dict[str, Observation], profile: Profile
 ) -> None:
     key = sub.key.strip()
     target: Subsection | None = None
@@ -369,18 +395,21 @@ def _fill(
             dict.fromkeys(by_id[e.strip()] for e in point.evidence if e.strip() in by_id)
         )
         if not evidence:
-            questions.append(text)
+            profile.unsupported += 1
+            continue
+        if not persona and any(word in text for word in TRAIT_WORDS):
+            profile.memory_traits += 1  # 记忆只写事实，描述人的句子属于人格
             continue
         chats = len({o.chat_id for o in evidence})
         place: Subsection | None = target
         if key == HIDDEN and chats < HIDDEN_MIN_CHATS:
-            questions.append(text)  # 一个对话撑不起「你没意识到的你」
+            profile.unsupported += 1  # 一个对话撑不起「你没意识到的你」
             continue
         if key == RULES and (chats < RULES_MIN_CHATS or len(target.points) >= MAX_RULES):
             fallback = point.fallback.strip()
             place = _find(chapters, fallback) if fallback in _RULE_FALLBACKS else None
         if place is None:
-            questions.append(text)  # 证据不够当硬规则，又没说放哪
+            profile.unsupported += 1  # 证据不够当硬规则，又没说放哪
             continue
         status = ""
         if key == WISHES:
@@ -472,14 +501,35 @@ def _comparable(a: str, b: str) -> bool:
     return (a in DATED) == (b in DATED)
 
 
-def _distinct(questions: list[str]) -> list[str]:
-    kept: list[tuple[str, set[str]]] = []
-    for question in questions:
-        grams = _bigrams(question)
+def _distinct_gaps(gaps: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    kept: list[tuple[tuple[str, str], set[str]]] = []
+    for gap in gaps:
+        grams = _bigrams(gap[1])
         if any(_similar(grams, other) for _, other in kept):
             continue
-        kept.append((question, grams))
-    return [q for q, _ in kept]
+        kept.append((gap, grams))
+    return [g for g, _ in kept]
+
+
+def _drop_retold(profile: Profile) -> int:
+    """人格的要点和记忆的某一条字面很像：是在复述记忆里的事，丢掉人格这条。"""
+    memory = [  # 个人信息的要点不比：人格里出现的那些原词反正会被换掉
+        _bigrams(p.text)
+        for c in profile.chapters
+        if c.part == MEMORY
+        for s in c.subsections
+        for p in s.points
+        if not p.private
+    ]
+    dropped = 0
+    for chapter in profile.chapters:
+        if chapter.part != PERSONA:
+            continue
+        for sub in chapter.subsections:
+            kept = [p for p in sub.points if not any(_similar(_bigrams(p.text), m) for m in memory)]
+            dropped += len(sub.points) - len(kept)
+            sub.points = kept
+    return dropped
 
 
 def _bigrams(text: str) -> set[str]:
@@ -490,7 +540,7 @@ def _bigrams(text: str) -> set[str]:
 def _similar(a: set[str], b: set[str]) -> bool:
     if not a or not b:
         return False
-    return len(a & b) / len(a | b) >= QUESTION_SIMILAR
+    return len(a & b) / len(a | b) >= SIMILAR_TEXT
 
 
 def _scrub_persona(profile: Profile) -> None:

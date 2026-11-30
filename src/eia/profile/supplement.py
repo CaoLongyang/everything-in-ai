@@ -10,13 +10,14 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from pydantic import BaseModel
 
 from eia import llm
 from eia.privacy import scrub
+from eia.profile import gaps as gaps_mod
 from eia.profile import interview
 from eia.profile.document import EXAMPLE_MARK, EXAMPLES_HEADING, PRIVATE_NOTE, latest_profile
 from eia.profile.material import ANSWER_MARK, PROFILE_DIR, SUPPLEMENT
@@ -61,6 +62,7 @@ class AskPlan:
     auto_avoid: list[str]  # 这次要自动加进「不想聊」的方面（key）
     answers: int  # 发出去的以前的回答有几条
     today: dt.date
+    gap_ids: list[int] = field(default_factory=list)  # 这次带上的「还不清楚的地方」
 
     @property
     def chars(self) -> int:
@@ -97,6 +99,8 @@ def plan_ask(root: Path, *, now: dt.datetime | None = None) -> AskPlan:
     cover = interview.coverage(rounds, body)
     today = (now or dt.datetime.now(dt.UTC)).date()
     text = interview.prompt_text(conclusions(body), settings, rounds, cover, today)
+    found = gaps_mod.pending(root, settings)  # 画像里还不清楚的地方，参考着出题
+    text = "\n".join([text, *gaps_mod.prompt_lines(found)])
     config = llm.get_client(root).config.text
     answers = sum(1 for r in rounds for q in r.questions if q.answer and not q.undecided)
     return AskPlan(
@@ -109,6 +113,7 @@ def plan_ask(root: Path, *, now: dt.datetime | None = None) -> AskPlan:
         auto,
         answers,
         today,
+        [g.id for g in found],
     )
 
 
@@ -163,6 +168,7 @@ def run_ask(root: Path, plan: AskPlan, *, now: dt.datetime | None = None) -> tup
     if not interview.read_settings(settings_path).has_depth:
         interview.add_depth_section(settings_path)
     interview.add_auto_avoid(settings_path, plan.auto_avoid)
+    gaps_mod.mark_asked(root, plan.gap_ids, now=when)  # 带过一次就不再带
     folder = root / PROFILE_DIR
     folder.mkdir(parents=True, exist_ok=True)
     day = when.date().isoformat()

@@ -13,10 +13,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from eia.profile import interview
 from eia.profile.extract import Observation
 from eia.profile.synth import (
     ABOUT,
     DATED,
+    GROUPS,
     PART_TITLES,
     RULES,
     TIMELINE,
@@ -47,6 +49,8 @@ OWN_RULE = "（你自己写的）"
 EXAMPLES_HEADING = "**示例原话**"
 EXAMPLE_MARK = "- 「"  # 示例原话的行：访谈和聊聊只发结论，不发这些
 AI_HEADING = "## 给 AI 的说明"
+THIN = "这方面材料还很少。"
+THIN_LINE = "这些方面材料还很少："
 OUTDATED = "过时"  # 勾掉一条、原因以它开头：当时没错，现在变了（profile.delta-v2b.md 第 3.2 节）
 # 第一、二版：「- [x] 不像我｜结论（把握：…）原因」
 _CHECKED = re.compile(r"^- \[[xX]\] " + REJECT_BOX + r"｜(?P<text>.+?)（把握：[^）]*）(?P<why>.*)$")
@@ -227,9 +231,10 @@ def render_body(
         out += [EMPTY, ""]
     out += ["### 分析与对话准则", ""]
     out += [f"- {_one_line(g)}" for g in profile.guidelines] or [EMPTY]
-    out += ["", "---", "", "## 未解问题", ""]
-    out += [f"- {_one_line(q)}" for q in dict.fromkeys(profile.open_questions)] or ["（没有）"]
     out.append("")
+    thin = _thin(profile)
+    if thin:
+        out += ["---", "", f"> {THIN_LINE}{'、'.join(thin)}（聊聊时会慢慢补）", ""]
     wrong = [r for r in rejected if not r.outdated]
     changed = [r for r in rejected if r.outdated]
     if wrong:
@@ -250,6 +255,13 @@ def render_body(
     return "\n".join(out)
 
 
+def _thin(profile: Profile) -> list[str]:
+    """材料还很少的方面：人格七组里空着的，加上还不清楚的地方涉及的方面。只写名字，不写问句。"""
+    names = list(profile.thin)
+    names += [interview.ASPECT_NAMES[a] for a, _ in profile.gaps if a in interview.ASPECT_NAMES]
+    return list(dict.fromkeys(names))
+
+
 def _has_content(chapter: Chapter, profile: Profile) -> bool:
     if chapter.key == RULES and profile.own_rules:
         return True
@@ -266,6 +278,9 @@ def _chapter(
     for sub in chapter.subsections:
         if sub.title:
             out += [f"### {_one_line(sub.title)}", ""]
+        if chapter.key == GROUPS and not sub.points:
+            out += [THIN, ""]
+            continue
         own = [f"- {_one_line(r)}{OWN_RULE}" for r in profile.own_rules] if sub.key == RULES else []
         if not sub.points and not own:
             out += [EMPTY, ""]

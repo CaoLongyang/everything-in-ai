@@ -171,12 +171,11 @@ def sub(result: run_mod.Result, key: str) -> Subsection:
 def test_F18_04_evidence_is_checked_and_counted(vault: Path) -> None:
     result = _run(vault)
     text = result.path.read_text(encoding="utf-8")
-    body, questions = text.split("## 未解问题")
-    assert "没有证据的结论" not in body  # 只引用了不存在的 O999
-    assert "- 没有证据的结论" in questions and "- 一个问题" in questions
+    assert "没有证据的结论" not in text  # 只引用了不存在的 O999
     [hidden] = sub(result, "hidden").points
     assert (hidden.chats, hidden.days) == (3, 3)
-    assert "- 只有一个对话的猜测" in questions  # 「没意识到的你」要至少 2 个对话
+    assert "只有一个对话的猜测" not in text  # 「没意识到的你」要至少 2 个对话
+    assert result.profile.unsupported == 3  # 加上没处放的硬规则
     line = next(x for x in text.splitlines() if x.startswith("- [ ] 跨话题的同一种劲头[^"))
     number = line.rsplit("[^", 1)[1].rstrip("]")
     assert f"\n[^{number}]: 把握高 · 3 个对话、3 天：「" in text

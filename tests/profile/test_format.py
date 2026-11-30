@@ -26,12 +26,11 @@ def test_F18_09_chapters_subsections_and_labels(vault: Path) -> None:
         "## 关于我\n\n> **留学生** —— 基本情况",
         "### 教育\n\n> **先懂再动手**",
         "### 信仰\n\n> **读经**",
-        "## 第 3 层　怎么想、怎么做决定\n\n### 价值观\n\n> **信仰压力测试**",
+        "## 第 3 层　七个方面\n\n### 价值观\n\n> **信仰压力测试**",
         "## 你可能没意识到的你\n\n> **两面**\n",
         "## 给 AI 的说明",
         "### 系统提示词",
         "### 分析与对话准则",
-        "## 未解问题",
         "## 证据",
     ]
     positions = [text.index(heading) for heading in order]

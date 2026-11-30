@@ -93,7 +93,7 @@ def test_F18_15_answers_and_supplement_are_sent_as_my_words(vault: Path, model: 
 def test_F18_16_hidden_needs_two_conversations_others_do_not(vault: Path) -> None:
     result = _run(vault)
     assert [p.text for p in sub(result, "hidden").points] == ["跨话题的同一种劲头"]
-    assert "只有一个对话的猜测" in result.profile.open_questions
+    assert "只有一个对话的猜测" not in result.path.read_text(encoding="utf-8")
     about = [p.text for p in sub(result, "about").points]
     assert any(t.startswith("关于") for t in about)  # 关于我里一个对话的要点照常保留
 

@@ -198,16 +198,21 @@ class FakeModel:
         ids = re.findall(r"^\[(O\d+)\]", prompt, flags=re.MULTILINE)
         reply = PART_REPLIES[system](ids, len(self.calls))
         if system == PART_PERSONA and self.lopsided:
-            reply["subsections"].append(
-                {
-                    "key": "emotions",
-                    "points": [
-                        # 两条证据：不会被只有一条证据的要点当成重复
-                        _point(f"短处{i}", [ids[i], ids[(i + 1) % len(ids)]], tone="短处")
-                        for i in range(len(ids))
-                    ],
-                }
-            )
+            for j, group in ((0, "emotions"), (2, "doing")):  # 每组最多 3 条，分两组放
+                reply["subsections"].append(
+                    {
+                        "key": group,
+                        "points": [
+                            # 两条证据：不会被只有一条证据的要点当成重复
+                            _point(
+                                f"{group}短处{i}",
+                                [ids[(i + j) % len(ids)], ids[(i + j + 1) % len(ids)]],
+                                tone="短处",
+                            )
+                            for i in range(2)
+                        ],
+                    }
+                )
         return Reply(json.dumps(reply, ensure_ascii=False))
 
     def _extract(self, prompt: str) -> dict[str, Any]:
@@ -286,10 +291,17 @@ def _memory_a(ids: list[str], n: int) -> dict[str, Any]:
                 "points": [_point("你在学数据结构", ids[1:2])],
             },
             {"key": "goals", "points": [_point("和关于我重复的要点", ids[:1])]},
+            {"key": "skills", "points": [_point("你喜欢先把环境配好再写代码", ids[2:3])]},
             {"key": "values", "points": [_point("不该写在这一次", ids)]},
             {"key": "nonsense", "points": [_point("不认识的小节", ids)]},
         ],
-        "open_questions": ["一个问题", "一个问题吗"],
+        "gaps": [
+            {"aspect": "school", "text": "为什么选现在的专业"},
+            {"aspect": "school", "text": "为什么选了现在的专业"},  # 和上一条重复
+            {"aspect": "family", "text": "你在哪里长大？"},  # 问句不存
+            {"aspect": "turns", "text": "转学的原因你说不想回答"},  # 提到没答，不存
+            {"aspect": "nonsense", "text": "不认识的方面"},
+        ],
         "private_terms": [SECRET_NAME, SECRET_ID, " "],
     }
 
@@ -327,7 +339,7 @@ def _memory_b(ids: list[str], n: int) -> dict[str, Any]:
                 ],
             },
         ],
-        "open_questions": ["一个问题"],
+        "gaps": [{"aspect": "work", "text": "毕业后想去哪个行业"}],
     }
 
 
@@ -370,9 +382,19 @@ def _persona(ids: list[str], n: int) -> dict[str, Any]:
                 ],
             },
             {"key": "tensions", "points": [_point("张力不再有这一节", ids)]},
+            {
+                "key": "people",
+                "points": [
+                    _point("你在找房子这件事", [ids[0], ids[2 % len(ids)]]),  # 复述记忆里的事
+                    *(
+                        _point(f"相处{i}", [ids[i % 2 % len(ids)], ids[(i % 2 + 2) % len(ids)]])
+                        for i in range(4)
+                    ),
+                ],
+            },
             {"key": "education", "points": [_point("不该写在人格里", ids)]},
         ],
-        "open_questions": ["另一个完全不同的问题"],
+        "gaps": [{"aspect": "people", "text": "和家里人平时多久联系一次"}],
     }
 
 

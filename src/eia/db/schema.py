@@ -6,7 +6,7 @@ import sqlite3
 from pathlib import Path
 
 DB_PATH = Path(".eia") / "eia.db"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 class DatabaseError(Exception):
@@ -93,6 +93,17 @@ CREATE TABLE IF NOT EXISTS study_moments (
     chat_id TEXT NOT NULL,
     saved TEXT NOT NULL,
     data TEXT NOT NULL              -- JSON：这个对话里卡住的地方
+);
+""",
+    # 画像里还不清楚、聊聊和访谈慢慢补的地方（docs/specs/profile.delta-persona-groups.md 第 3 节）
+    4: """
+CREATE TABLE IF NOT EXISTS profile_gaps (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    aspect TEXT NOT NULL,           -- 访谈的七个方面之一
+    text TEXT NOT NULL,             -- 一句话说明哪里还不清楚，不是问句
+    profile TEXT NOT NULL,          -- 来自哪一版画像（文件名）
+    created TEXT NOT NULL,
+    asked TEXT                      -- 带给聊聊或访谈出题的时间；空 = 还没问过
 );
 """,
 }

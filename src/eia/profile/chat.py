@@ -19,6 +19,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from eia import llm
+from eia.profile import gaps as gaps_mod
 from eia.profile import interview
 from eia.profile.material import ANSWER_MARK, PROFILE_DIR
 from eia.profile.prompts import CHAT_SYSTEM
@@ -32,6 +33,8 @@ COLD_NOTE = (
     "换到TA画像里明显感兴趣的话题，或者给TA两个话题选。"
 )
 LIGHT_FIRST = 2  # 头几个问题必须是轻松的
+# 回应里问你为什么不想聊的句子：整句删掉（profile.delta-persona-groups.md 第 4 节）
+WHY_NOT = ("为什么不想", "怎么不想", "是不是不方便", "为什么不愿意", "怎么不愿意")
 WRAP_AT = 10  # 聊到这么多题，提醒一句「今天先聊到这？」
 _ENDS = ("。", "！", "？", "!", "?", "…", "~", "～")
 
@@ -102,7 +105,9 @@ class ChatSession:
         if not interview.read_settings(settings_path).has_depth:
             interview.add_depth_section(settings_path)
         interview.add_auto_avoid(settings_path, self.plan.auto_avoid)
-        return self._next(note="刚开始聊：reply 是一句简短的招呼，然后问第一个问题。")
+        turn = self._next(note="刚开始聊：reply 是一句简短的招呼，然后问第一个问题。")
+        gaps_mod.mark_asked(self.root, self.plan.gap_ids, now=self.now)  # 带过一次就不再带
+        return turn
 
     def answer(self, text: str) -> Turn:
         """你回答了当前这一题（或者说了「换个话题」「先到这」之类）。"""
@@ -320,7 +325,11 @@ def _trim(text: str, *, opening: bool = False) -> str:
     """回应：去掉里面的问句（问题只能在 question 里，一次一个），太长截到最后一个完整的句子。"""
     sentences = re.findall(r"[^。！？!?…~～]*[。！？!?…~～]*", " ".join(text.split()))
     said = "".join(
-        part for part in sentences if part and (opening or not part.rstrip().endswith(("？", "?")))
+        part
+        for part in sentences
+        if part
+        and (opening or not part.rstrip().endswith(("？", "?")))
+        and not any(word in part for word in WHY_NOT)  # 不想聊就换话题，不问为什么
     )
     said = said.strip()
     if len(said) <= REPLY_CHARS:

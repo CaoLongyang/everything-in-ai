@@ -44,3 +44,12 @@
 27. 时间线、决策的 `when` 核对：取第一个 19xx / 20xx 年份，看它（或「24年」这种两位写法）有没有出现在证据观察的 text 或原话里；月份 1–12 才保留。
 28. 「关于我」里的 private 要点写在一行提示 `PRIVATE_NOTE` 下面。访谈和聊聊用的 `supplement.conclusions` 跳过这一块和「示例原话」，再用 `privacy.scrub` 过一遍（只认数字串、邮箱、电话；文件里不存 private 原词，所以这里查不到原词）。
 29. `privacy.scrub` 放在 `src/eia/privacy.py`，不在 `profile/` 里：V2-15 和 V2-17 也要用。
+
+## 补充：记忆只写事实、人格按七组、还不清楚的地方单独存（2026-11-30，docs/specs/profile.delta-persona-groups.md）
+
+30. 七组是「第 3 层　七个方面」这一章下的七个小节（key：values、thinking、emotions、people、intimacy、doing、outlook）；硬规则的 fallback 只认这七个 key。
+31. 每组最多 3 条，在去重（证据重合、和记忆字面很像）之后再截，被去掉的不占名额。
+32. 「人格复述记忆」的比较不和「关于我」里的 private 要点比：人格里出现的那些原词反正会被 `scrub` 换掉，比了反而会误删「身份」。
+33. 没有证据的要点、「没意识到的你」不到 2 个对话的、硬规则证据不够又没给 fallback 的，以前进「未解问题」，现在直接丢掉、计数（`Profile.unsupported`）：它们是没证据的结论，不是「哪里不清楚」。
+34. `profile_gaps` 是表结构版本 4。「问过了」在访谈 `run_ask` 成功之后、聊聊 `start()` 问出第一个问题之后标；一次最多带 5 条（`gaps.MAX_SENT`）。判断重复用访谈的 `interview.similar`（和「以前问过的问题」同一个标准）。
+35. 「不想聊」的词只看字面包含；跳过和「还没想好」的题用 `interview.similar` 比。

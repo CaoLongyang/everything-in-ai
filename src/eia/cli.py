@@ -583,8 +583,22 @@ def profile_run(
     click.echo(f"共 {result.observations} 条观察；原话对不上、被丢掉的 {result.dropped} 条")
     if result.rejected:
         click.echo(f"避开了你说过不像你的 {result.rejected} 条结论")
-    if result.profile.duplicates:
-        click.echo(f"和别的小节重复（证据大半相同）、被去掉的 {result.profile.duplicates} 条")
+    if result.profile.duplicates or result.profile.persona_repeats:
+        click.echo(
+            f"和别的小节重复、被去掉的 "
+            f"{result.profile.duplicates + result.profile.persona_repeats} 条"
+        )
+    if result.profile.memory_traits:
+        click.echo(
+            f"记忆里写成「你喜欢……」「你总是……」这类描述人的句子、被去掉的 "
+            f"{result.profile.memory_traits} 条（记忆只写事实）"
+        )
+    if result.profile.unsupported:
+        click.echo(f"证据不够、被去掉的 {result.profile.unsupported} 条")
+    if result.gaps:
+        click.echo(
+            f"新记下 {result.gaps} 处还不清楚的地方，聊聊时会慢慢补（eia profile gaps 查看）"
+        )
     if result.profile.lopsided:
         strong, weak = result.profile.tones
         click.echo(
@@ -597,6 +611,27 @@ def profile_run(
             f"有 {len(result.skipped)} 个对话这次没分析成（AI 的回复格式不对，重试也没用）："
             f"{names}。没算进这份画像，下次运行会重试"
         )
+
+
+@profile_group.command(name="gaps")
+@click.option("--vault", type=_DIR, default=".", help="vault 所在目录，默认当前目录。")
+def profile_gaps(vault: Path) -> None:
+    """列出画像里还不清楚、聊聊和访谈会慢慢补的地方（只读）。"""
+    from eia.profile import gaps as gaps_mod
+    from eia.profile import interview
+
+    try:
+        found = gaps_mod.all_gaps(vault)
+    except DatabaseError as exc:
+        raise click.ClickException(str(exc)) from exc
+    if not found:
+        click.echo("还没有记下还不清楚的地方。生成画像（eia profile run --yes）时会记下。")
+        return
+    waiting = [g for g in found if g.asked is None]
+    click.echo(f"共 {len(found)} 处，还没问过的 {len(waiting)} 处：")
+    for gap in found:
+        state = "还没问过" if gap.asked is None else f"问过了（{gap.asked[:10]}）"
+        click.echo(f"- [{interview.ASPECT_NAMES.get(gap.aspect, gap.aspect)}] {gap.text}｜{state}")
 
 
 @profile_group.command(name="ask")
