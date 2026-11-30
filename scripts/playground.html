@@ -107,12 +107,12 @@ label.check { display: inline-flex; gap: 6px; align-items: center; color: var(--
 .hl details { grid-column: 2; margin-top: 6px; font-size: 13.5px; color: var(--muted); }
 .hl details ul { margin: 6px 0 0; padding-left: 18px; }
 .hl .why { color: var(--muted); font: 12.5px var(--mono); margin-top: 4px; }
-.quiet-acts { display: flex; gap: 2px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
-.quiet-acts button { border: none; background: none; padding: 2px 6px; margin-left: -6px; margin-right: 6px; font-size: 13px; color: var(--muted); border-radius: 3px; }
-.quiet-acts button:hover { color: var(--ink); background: var(--line2); }
-.quiet-acts button.on { color: var(--ink); font-weight: 600; }
+.quiet-acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+.quiet-acts button { border: 1px solid var(--line); background: none; padding: 1px 10px; font-size: 12.5px; color: var(--ink2); border-radius: 999px; }
+.quiet-acts button:hover { color: var(--ink); border-color: var(--ink); }
+.quiet-acts button.on { color: var(--ink); border-color: var(--ink); font-weight: 600; }
 .quiet-acts button.on::before { content: "✓ "; }
-.quiet-acts button.on.no { color: var(--bad); }
+.quiet-acts button.on.no { color: var(--bad); border-color: var(--bad); }
 .hl .tag { display: inline-block; font: 400 12px/1.6 var(--sans, inherit); padding: 0 6px; border-radius: 4px; background: var(--line2); color: var(--ink2); margin-right: 6px; vertical-align: middle; }
 .hl .tag.explore { background: var(--accent); color: var(--bg); }
 .hl-group { margin-top: 18px; }
@@ -131,22 +131,36 @@ label.check { display: inline-flex; gap: 6px; align-items: center; color: var(--
 .why-btn { margin-left: auto; font-size: 12.5px; padding: 2px 10px; border-radius: 999px; color: var(--muted); }
 .why-btn[aria-expanded="true"] { color: var(--ink); border-color: var(--ink); }
 #hlMore:not([hidden]) + .why-btn { margin-left: 0; }
-.side-sticky { position: sticky; top: 84px; max-height: calc(100vh - 110px); overflow-y: auto; }
 .pop { position: fixed; z-index: 20; width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 120px); overflow-y: auto;
   background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 18px 8px; box-shadow: 0 10px 32px rgba(0, 0, 0, .18); }
 .pop-head { display: flex; gap: 10px; align-items: baseline; }
 .pop-head h3 { margin: 0; font-size: 15px; }
 .pop-head span { color: var(--muted); font-size: 13px; }
 .pop-head .x { margin-left: auto; border: none; background: none; color: var(--muted); padding: 0 4px; font-size: 18px; }
-.more-dirs { margin-top: 14px; }
+details.hl-group > summary.gh { cursor: pointer; list-style: none; padding: 6px 0; border-bottom: 1px solid var(--line2); }
+details.hl-group > summary.gh::-webkit-details-marker { display: none; }
+details.hl-group > summary.gh::before { content: "▸"; color: var(--muted); font-size: 12px; width: 1em; transition: transform .15s; }
+details.hl-group[open] > summary.gh::before { transform: rotate(90deg); }
+details.hl-group > summary.gh:hover h4 { color: var(--accent); }
 
 /* 今天：为你挑的 */
-.pick { padding: 14px 0; border-bottom: 1px solid var(--line2); }
-.pick .t a { font: 700 17px/1.4 var(--serif); text-decoration: none; }
+.pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; align-items: start; padding: 14px 0; border-bottom: 1px solid var(--line2); }
+.pick > .m, .pick > .rate, .pick > details { grid-column: 1 / -1; }
+.pick .t a { font: 600 15.5px/1.45 var(--serif); text-decoration: none; }
 .pick .t a:hover { text-decoration: underline; }
-.pick .m { color: var(--ink2); font-size: 13.5px; margin: 4px 0 8px; }
-.pick .m b { color: var(--ink); }
-.pick details { margin-top: 8px; font-size: 13px; color: var(--muted); }
+.pick .m { color: var(--muted); font-size: 13px; margin: 0 0 6px; }
+.pick .m b { color: var(--ink2); font-weight: 600; }
+.pick .score { display: flex; gap: 6px; align-items: center; padding-top: 5px; cursor: help; }
+.pick .score .track { width: 56px; height: 6px; background: var(--line2); border-radius: 3px; overflow: hidden; }
+.pick .score .fill { height: 100%; background: var(--accent); border-radius: 3px; }
+.pick .score span { font: 12px var(--mono); color: var(--muted); }
+.pick .rate { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pick .rate button { font-size: 12.5px; padding: 2px 12px; border-radius: 999px; color: var(--ink2); }
+.pick .rate button:hover { border-color: var(--ink); color: var(--ink); }
+.pick .rate button.on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.pick .rate button.on.no { background: var(--bad); border-color: var(--bad); color: #fff; }
+.pick .rate button.on::before { content: "✓ "; }
+.pick details { margin-top: 6px; font-size: 13px; color: var(--muted); }
 .pick details .row input[type=text] { flex: 1 1 200px; padding: 4px 8px; font-size: 13px; }
 .pick details select { padding: 3px 6px; font-size: 13px; }
 
@@ -319,9 +333,7 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
 .headline { border-top: 1px solid var(--line2); padding: 12px 0; }
 
 @media (max-width: 980px) {
-  .cols, .welcome, .manage, .files { grid-template-columns: 1fr; gap: 28px; }
-  .side-sticky { position: static; max-height: none; overflow: visible; }
-  .side, .manage .menu { position: static; max-height: 50vh; }
+  .cols, .welcome, .manage, .files { grid-template-columns: 1fr; gap: 28px; }  .side, .manage .menu { position: static; max-height: 50vh; }
   .manage .menu { flex-direction: row; overflow-x: auto; }
   .manage .menu button small { display: none; }
   .gsearch { display: none; }
@@ -399,7 +411,7 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
             <div id="hlList"><div class="empty">加载中……</div></div>
           </div>
         </div>
-        <div class="side-sticky">
+        <div>
           <div class="pop" id="whyBlock" hidden role="dialog" aria-label="推荐是怎么算的">
             <div class="pop-head"><h3>推荐是怎么算的</h3><span>只在你的电脑上算</span><button class="x" id="whyClose" title="关闭（Esc）">×</button></div>
             <p class="formula">推荐分 = <b>方向权重</b> × <b>和你兴趣的相似度</b></p>
@@ -1011,8 +1023,7 @@ const ACT_NAME = { open: "点开了", like: "多看这类", dislike: "少看这�
 const fmt = (x) => (x || 0).toFixed(2);
 const signed = (x) => (x > 0 ? "+" : x < 0 ? "−" : "±") + Math.abs(x || 0).toFixed(2);
 const hlOpened = new Set(), hlGroupOpen = new Set();
-const HL_DIRS = 6;  // 默认只显示权重最高的几个方向，其余收进「还有 n 个方向」
-let hlAllDirs = false;
+let hlGroupInit = false;  // 第一次画时默认只展开权重最高的方向，之后记住你点开了哪些
 
 function hlItem(e, n) {
   const why = hlData.classified && e.interest
@@ -1041,20 +1052,19 @@ function drawHeadlines() {
     let n = 0, html = "";
     if (hlData.explore) html += hlItem(hlData.explore, ++n);
     const open = hlData.groups.filter((g) => !g.hidden), hidden = hlData.groups.filter((g) => g.hidden);
-    const dirs = hlAllDirs ? open : open.slice(0, HL_DIRS);
-    for (const g of dirs) {
-      const all = hlGroupOpen.has(g.direction), shown = all ? g.items : g.items.slice(0, 1);
-      html += `<div class="hl-group"><div class="gh"><h4>${esc(g.direction)}</h4><span class="w">权重 ${fmt(g.weight)} · ${g.items.length} 条</span><button class="link" data-ev="hide" data-d="${esc(g.direction)}">不看这类</button></div>
-        ${shown.map((e) => hlItem(e, ++n)).join("")}
-        ${g.items.length > 1 ? `<button class="link" data-more="${esc(g.direction)}">${all ? "收起" : `这个方向还有 ${g.items.length - 1} 条 →`}</button>` : ""}</div>`;
+    if (!hlGroupInit && open.length) { hlGroupOpen.add(open[0].direction); hlGroupInit = true; }
+    for (const g of open) {
+      html += `<details class="hl-group" data-g="${esc(g.direction)}" ${hlGroupOpen.has(g.direction) ? "open" : ""}><summary class="gh"><h4>${esc(g.direction)}</h4><span class="w">权重 ${fmt(g.weight)} · ${g.items.length} 条</span><button class="link" data-ev="hide" data-d="${esc(g.direction)}">不看这类</button></summary>
+        ${g.items.map((e) => hlItem(e, ++n)).join("")}</details>`;
     }
-    if (open.length > HL_DIRS) html += `<button class="link more-dirs" id="hlDirs">${hlAllDirs ? `只看前 ${HL_DIRS} 个方向` : `还有 ${open.length - HL_DIRS} 个方向 →`}</button>`;
     if (hidden.length) html += `<details class="hl-group"><summary>收起的方向（${hidden.length}）</summary>${hidden.map((g) => `<div class="hl-group"><div class="gh"><h4>${esc(g.direction)}</h4><span class="w">${g.items.length} 条</span><button class="link" data-ev="restore" data-d="${esc(g.direction)}">恢复</button></div>${g.items.map((e) => hlItem(e, ++n)).join("")}</div>`).join("")}</details>`;
     box.innerHTML = html;
   }
-  box.querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", () => hlEvent(b.dataset.ev, b.dataset.k || "", b.dataset.d)));
-  const dirsBtn = box.querySelector("#hlDirs");
-  if (dirsBtn) dirsBtn.addEventListener("click", () => { hlAllDirs = !hlAllDirs; drawHeadlines(); });
+  // preventDefault：「不看这类」在方向标题里，点它不要顺带展开 / 收起这个方向
+  box.querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", (ev) => { ev.preventDefault(); hlEvent(b.dataset.ev, b.dataset.k || "", b.dataset.d); }));
+  box.querySelectorAll("details[data-g]").forEach((el) => el.addEventListener("toggle", () => {
+    if (el.open) hlGroupOpen.add(el.dataset.g); else hlGroupOpen.delete(el.dataset.g);
+  }));
   box.querySelectorAll("[data-more]").forEach((b) => b.addEventListener("click", () => {
     const d = b.dataset.more;
     if (hlGroupOpen.has(d)) hlGroupOpen.delete(d); else hlGroupOpen.add(d);
@@ -1482,8 +1492,9 @@ function drawPicks(r) {
   if (!r.picks.length) { box.innerHTML = `<div class="empty">最近的新闻里，没有和你的兴趣足够相关的。</div>`; return; }
   box.innerHTML = r.picks.map((p, i) => `<div class="pick" data-i="${i}">
       <div class="t"><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.title)}</a></div>
+      ${typeof p.score === "number" ? `<div class="score" title="和「${esc(p.interest)}」的相似度 ${p.score.toFixed(2)}，越接近 1 越相关"><div class="track"><div class="fill" style="width:${Math.max(0, Math.min(100, 100 * p.score)).toFixed(0)}%"></div></div><span>${p.score.toFixed(2)}</span></div>` : ""}
       <div class="m">因为你关注 <b>${esc(p.interest)}</b> · ${esc(p.publisher)} · ${esc(p.published.slice(5, 10))}</div>
-      <div class="rate quiet-acts">
+      <div class="rate">
         <button data-v="yes" class="${p.relevant === true ? "on" : ""}">有用</button>
         <button data-v="no" class="${p.relevant === false ? "on no" : ""}">没用</button>
         <span class="hint" style="margin:0" data-state></span>
