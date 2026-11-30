@@ -295,7 +295,7 @@ def _interest_vault(tmp_path: Path, *, enabled: bool) -> Path:
         },
         interests=[
             {"name": "马来西亚用车", "search": ["Malaysia car insurance", "Toyota"]},
-            {"name": "古典哲学神学"},
+            {"name": "古典哲学"},
         ],
     )
 
@@ -305,7 +305,7 @@ def test_F15_06_each_interest_becomes_a_search(tmp_path: Path) -> None:
     config = load_headlines_config(root)
     feeds = headlines.all_feeds(root, config)
     searches = [f for f in feeds if f.query]
-    assert [f.query for f in searches] == ["Malaysia car insurance OR Toyota", "古典哲学神学"]
+    assert [f.query for f in searches] == ["Malaysia car insurance OR Toyota", "古典哲学"]
     # 英文关键词用英文搜，中文关键词用配置的语言
     langs = [urllib.parse.parse_qs(urllib.parse.urlsplit(f.url).query)["hl"] for f in searches]
     assert langs == [["en"], ["zh-CN"]]
@@ -327,7 +327,7 @@ def test_F15_06_run_prints_the_keywords_sent_to_google(
     monkeypatch.setattr("eia.headlines.feeds.urllib.request.urlopen", fake_urlopen(table))
     result = CliRunner().invoke(main, ["headlines", "run", "--vault", str(root), "--dry-run"])
     assert result.exit_code == 0, result.output
-    assert "按兴趣搜 Google News 的关键词：Malaysia car insurance OR Toyota；古典哲学神学" in (
+    assert "按兴趣搜 Google News 的关键词：Malaysia car insurance OR Toyota；古典哲学" in (
         result.output
     )
     assert "3/3 个源可用" in result.output

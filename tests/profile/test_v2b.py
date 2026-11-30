@@ -65,7 +65,7 @@ def test_F18_15_answers_and_supplement_are_sent_as_my_words(vault: Path, model: 
     interview, _ = supplement_mod.run_ask(vault, plan, now=NOW)
     text = interview.read_text(encoding="utf-8")
     text = text.replace(
-        ANSWER_MARK, f"{ANSWER_MARK}高中时朋友带我去了教会，\n> 后来自己读圣经。", 1
+        ANSWER_MARK, f"{ANSWER_MARK}高中时朋友带我去了摄影社，\n> 后来自己买了相机。", 1
     )  # 只回答第一题
     interview.write_text(text, encoding="utf-8")
     supplement.write_text(
@@ -80,7 +80,7 @@ def test_F18_15_answers_and_supplement_are_sent_as_my_words(vault: Path, model: 
     assert titles == ["你是怎么开始信基督教的？", "我的补充"]  # 没回答的题不发
     run_mod.run_profile(vault, plan, now=NOW + dt.timedelta(hours=1))
     sent = "\n".join(model.extract_prompts)
-    assert "[我主动补充的 · " in sent and "高中时朋友带我去了教会，\n后来自己读圣经。" in sent
+    assert "[我主动补充的 · " in sent and "高中时朋友带我去了摄影社，\n后来自己买了相机。" in sent
     assert "[我主动补充的 · 2026-11-01] 2026-11 已经找到房子了" in sent  # 段首写的日期
     assert "程序只读" not in sent and "为什么选择来马来西亚读书" not in sent  # 提示和空题不发
     assert supplement.read_bytes() == supplement_before  # 之后不改它

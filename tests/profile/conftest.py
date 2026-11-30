@@ -300,7 +300,7 @@ def _memory_b(ids: list[str], n: int) -> dict[str, Any]:
             {
                 "key": "interest",
                 "title": "信仰",
-                "label": "古典哲学",
+                "label": "读经",
                 "points": [_point("你读神学", ids[-1:])],
             },
             {"key": "interest", "title": "", "points": [_point("没有标题的兴趣", ids)]},
@@ -322,7 +322,7 @@ def _memory_b(ids: list[str], n: int) -> dict[str, Any]:
                 "key": "timeline",
                 "points": [
                     _point("一件事", ids[1:3]),
-                    _point("从小在教会长大", ids[2:3], when="从小"),
+                    _point("从小在海边长大", ids[2:3], when="从小"),
                     _point("和决策重复的事", ids[-1:]),
                 ],
             },

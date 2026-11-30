@@ -124,7 +124,7 @@ def test_F18_38_at_most_seven_rules(vault: Path) -> None:
 
 def test_F18_39_when_needs_the_year_in_evidence() -> None:
     said = (_obs("a", "2026-01-08", quote="我 2024 年 9 月来马来西亚的"),)
-    short = (_obs("a", "2026-01-08", text="你说 24年开始跑步"),)
+    short = (_obs("a", "2026-01-08", text="你说 24年开始学吉他"),)
     assert synth_mod._when("2024-9", said, early_ok=True) == "2024-09"
     assert synth_mod._when("2024", short, early_ok=False) == "2024"  # 「24年」也算
     assert synth_mod._when("2023-05", said, early_ok=True) == ""  # 证据里没有 2023
@@ -138,9 +138,9 @@ def test_F18_39_timeline_has_early_years_first(vault: Path) -> None:
     result = _run(vault)
     timeline = _section(result.path.read_text(encoding="utf-8"), "时间线")
     early = timeline.index("**早年**")
-    assert early < timeline.index("- [ ] **从小** 从小在教会长大[^")
+    assert early < timeline.index("- [ ] **从小** 从小在海边长大[^")
     assert timeline.index("**按时间**") < timeline.index("- [ ] **（2026-11 提到）** 一件事[^")
-    assert [p.text for p in sub(result, "timeline").points][0] == "从小在教会长大"
+    assert [p.text for p in sub(result, "timeline").points][0] == "从小在海边长大"
 
 
 # ---------- F18-40 短处太多时提示 ----------
@@ -202,7 +202,7 @@ type: profile
 
 ## 时间线
 
-- [x] **从小** 从小在教会长大[^8] 不对
+- [x] **从小** 从小在海边长大[^8] 不对
 - [X] **（2026-11 提到）** 一件事[^9] 过时：已经结束了
 """
 
@@ -213,7 +213,7 @@ def test_F18_43_new_format_rejections_and_cache(tmp_path: Path) -> None:
     found = [(r.text, r.why, r.outdated) for r in read_rejected(path)]
     assert found == [
         ("卡牌游戏 · 在做 · 首次 10-05 · 最近 11-10", "不想做了", False),
-        ("从小｜从小在教会长大", "不对", False),
+        ("从小｜从小在海边长大", "不对", False),
         ("（2026-11 提到）｜一件事", "已经结束了", True),
     ]
     assert PROMPT_VERSION == "1"  # 第 2 步没改，已有的观察缓存照用

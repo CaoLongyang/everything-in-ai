@@ -17,7 +17,7 @@ from eia.llm.client import Reply
 
 from .conftest import FakeModel
 
-SEARCH = {"汽车生活": ["Malaysia car insurance", "Toyota"], "神学与信仰": ["古典哲学"]}
+SEARCH = {"汽车生活": ["Malaysia car insurance", "Toyota"], "神学与信仰": ["斯多葛"]}
 NOT_NEWS = {"Java 编程"}
 
 
@@ -49,7 +49,7 @@ def test_F15_08_non_news_topics_go_last_and_unchecked(vault: Path) -> None:
 
     items = {i.interest.name: i for i in draft_mod.parse_draft(text)}
     assert not items["Java 编程"].checked
-    assert items["神学与信仰"].interest.search == ("古典哲学",)
+    assert items["神学与信仰"].interest.search == ("斯多葛",)
 
     accepted = CliRunner().invoke(main, ["interests", "accept", "--vault", str(vault)])
     assert accepted.exit_code == 0, accepted.output

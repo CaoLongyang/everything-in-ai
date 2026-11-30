@@ -107,9 +107,7 @@ def chats() -> list[Conversation]:
     result = []
     for n in range(4):
         result.append(
-            _chat(
-                f"car{n}", f"买车问题{n}", [f"考驾照要多久，汽车保险怎么买 {n}"] * 2, 1 + n
-            )
+            _chat(f"car{n}", f"买车问题{n}", [f"考驾照要多久，汽车保险怎么买 {n}"] * 2, 1 + n)
         )
         result.append(
             _chat(f"java{n}", f"作业{n}", [f"这段 java 代码为什么输出这个结果 {n}"] * 2, 10 + n)
