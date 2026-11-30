@@ -886,8 +886,18 @@ def action_interests_layers_get(params: dict[str, Any]) -> dict[str, Any]:
         for item in draft_mod.parse_draft(draft_path.read_bytes().decode("utf-8")):
             if item.interest.name not in names:
                 other.topics.append(layers.Candidate(item.interest, "草稿"))
+    from eia.interests.config import load_interests
+    from eia.interests.layers import digest_interests
+
+    saved = {i.name for i in load_interests(vault)}
+    in_use: dict[str, list[dict[str, str]]] = {}
+    for interest in digest_interests(vault, required=False):  # 现在挑新闻实际在用的
+        in_use.setdefault(interest.direction or OTHER, []).append(
+            {"name": interest.name, "source": "你保存的" if interest.name in saved else "画像"}
+        )
     return {
         "layered": layered,
+        "in_use": [{"direction": d, "topics": t} for d, t in in_use.items()],
         "directions": [
             {
                 "name": d.name,
@@ -923,7 +933,9 @@ def action_interests_layers_save(params: dict[str, Any]) -> dict[str, Any]:
         )
         chosen.append(Direction(name, _clean(d.get("description")), topics))
     try:
-        saved = layers.save(vault, chosen, source="playground")
+        # 画像来的兴趣不写进 interests：点掉的记进 digest.skip（delta-auto 第 2 节）
+        saved = layers.save(vault, chosen, source="playground", allow_empty=True)
+        layers.set_skip(vault, [_clean(n) for n in params.get("skip") or []])
     except InterestsError as exc:
         return {"error": str(exc)}
     return {"directions": len(saved), "topics": sum(len(d.topics) for d in saved)}

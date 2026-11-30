@@ -75,9 +75,11 @@ def split_terms(value: Any) -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class DigestConfig:
-    min_score: float = 0.55
+    # 0.45：ADR 0006 第 9 条的起步值（interest-digest.delta-auto.md 第 4 节）
+    min_score: float = 0.45
     per_interest: int = 5
     max_items: int = 30
+    skip: tuple[str, ...] = ()  # 画像里不用来挑新闻的兴趣（名字）
 
 
 def _section(root: Path, key: str) -> Any:
@@ -175,7 +177,7 @@ def load_digest_config(root: Path) -> DigestConfig:
     max_items = int(_number(section, "max_items", defaults.max_items))
     if per_interest < 1 or max_items < 1:
         raise InterestsError("digest.per_interest 和 digest.max_items 至少是 1")
-    return DigestConfig(min_score, per_interest, max_items)
+    return DigestConfig(min_score, per_interest, max_items, split_terms(section.get("skip")))
 
 
 def _number(section: dict[str, Any], name: str, default: float) -> float:

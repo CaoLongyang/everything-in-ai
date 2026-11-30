@@ -24,11 +24,13 @@ from eia.interests.config import (
     Interest,
     InterestsError,
     is_layered,
+    load_digest_config,
     load_directions,
     split_terms,
 )
 from eia.interests.prompts import SUGGEST_SYSTEM
 from eia.privacy import scrub
+from eia.profile.document import NEWS_MARK, NO_NEWS
 from eia.schema.configedit import update_section
 from eia.schema.ids import new_id
 from eia.schema.io import FrontmatterError, atomic_write, read_document, render_document
@@ -110,33 +112,98 @@ def candidates(root: Path) -> list[DirectionChoice]:
             add(direction.name, Candidate(topic, "现在的", checked=layered))
     for name, interest, news in read_suggest(root):
         add(name, Candidate(interest, "建议", news=news))
-    for interest in profile_topics(root):
-        add(OTHER, Candidate(interest, "画像"))
+    skip = set(load_digest_config(root).skip)
+    for interest, known in profile_topics(root):
+        used = bool(known) and interest.name not in skip  # 有新闻、没被点掉的，挑新闻时自动在用
+        add(interest.direction, Candidate(interest, "画像", checked=used, news=known is not False))
     other = found.pop(OTHER, None)
     ordered = list(found.values())
     return [*ordered, other] if other else ordered
 
 
-def profile_topics(root: Path) -> list[Interest]:
-    """最新一份画像「兴趣」一章里的每个小节当一个话题，说明取自小节的要点。"""
+def profile_topics(root: Path) -> list[tuple[Interest, bool | None]]:
+    """最新一份画像「兴趣」一章里的每个小节当一个话题，带上会不会有新闻。
+
+    有「挑新闻用」那一行的（interest-digest.delta-auto.md 第 1 节）用它的方向、说明、关键词；
+    旧画像没有这一行：说明取自小节的要点，放进「其他」，有没有新闻不知道（None）。
+    """
     from eia.profile.document import latest_profile
 
     path = latest_profile(root)
     if path is None:
         return []
-    found: list[Interest] = []
-    title, points = "", list[str]()
+    found: list[tuple[Interest, bool | None]] = []
+    title, points, use = "", list[str](), ""
     for line in [*_interest_chapter(path).split("\n"), "### "]:
         if line.startswith("### "):
             if title:
-                text = "；".join(points)
-                found.append(Interest(title, text[:DESCRIPTION_CHARS], direction=OTHER))
-            title, points = line[4:].strip(), []
+                found.append(_profile_topic(title, points, use))
+            title, points, use = line[4:].strip(), [], ""
+            continue
+        if line.startswith(NEWS_MARK) and title:
+            use = line.removeprefix(NEWS_MARK).strip()
             continue
         match = _POINT.match(line.strip())
         if match and title:
             points.append(_FOOTNOTE.sub("", match.group(1)).strip())
     return found
+
+
+def _profile_topic(title: str, points: list[str], use: str) -> tuple[Interest, bool | None]:
+    if not use:
+        return Interest(title, "；".join(points)[:DESCRIPTION_CHARS], direction=OTHER), None
+    if use.startswith(NO_NEWS):
+        return Interest(title, "；".join(points)[:DESCRIPTION_CHARS], direction=OTHER), False
+    direction, description = OTHER, ""
+    search: tuple[str, ...] = ()
+    for part in (p.strip() for p in use.split(" · ")):
+        if part.startswith("方向 "):
+            direction = part.removeprefix("方向 ").strip() or OTHER
+        elif part.startswith("关键词 "):
+            search = split_terms(part.removeprefix("关键词 "))
+        else:
+            description = part
+    description = description or "；".join(points)[:DESCRIPTION_CHARS]
+    return Interest(title, description, search=search, direction=direction), True
+
+
+def digest_interests(root: Path, *, required: bool = True) -> list[Interest]:
+    """挑新闻用的兴趣：你保存的，加上最新画像里会有新闻、没被点掉的。
+
+    见 interest-digest.delta-auto.md 第 2 节。
+
+    同名的以你保存的为准。
+    """
+    from eia.interests.config import load_digest_config, load_interests
+
+    saved = load_interests(root)
+    names = {i.name for i in saved}
+    skip = set(load_digest_config(root).skip)
+    auto = [
+        interest
+        for interest, news in profile_topics(root)
+        if news and interest.name not in names and interest.name not in skip
+    ]
+    found = saved + auto
+    if not found and required:
+        raise InterestsError(
+            "还没有兴趣：先生成画像（eia profile run --yes），画像里的兴趣会自动拿来挑新闻；"
+            "也可以在试用台的兴趣清单里自己选"
+        )
+    return found
+
+
+def set_skip(root: Path, names: Sequence[str]) -> None:
+    """只改 digest.skip（画像里不用来挑新闻的兴趣），digest 段的其他设置不变。"""
+    from eia.interests.config import load_digest_section
+
+    section = load_digest_section(root)
+    cleaned = list(dict.fromkeys(n.strip() for n in names if n.strip()))
+    if cleaned:
+        section["skip"] = cleaned
+    else:
+        section.pop("skip", None)
+    update_section(root, "digest", section)
 
 
 def _interest_chapter(path: Path) -> str:
@@ -156,7 +223,9 @@ def _interest_chapter(path: Path) -> str:
 # ---------- 保存 ----------
 
 
-def save(root: Path, chosen: Sequence[Direction], *, source: str = "layers") -> list[Direction]:
+def save(
+    root: Path, chosen: Sequence[Direction], *, source: str = "layers", allow_empty: bool = False
+) -> list[Direction]:
     """写进 config.yaml 的 interests 段（整段替换，保留其他内容和注释，先备份）。"""
     kept: list[Direction] = []
     names: set[str] = set()
@@ -166,7 +235,7 @@ def save(root: Path, chosen: Sequence[Direction], *, source: str = "layers") -> 
         topics = tuple(t for t in direction.topics if t.name.strip() and t.name not in names)
         names.update(t.name for t in topics)
         kept.append(Direction(direction.name.strip(), direction.description.strip(), topics))
-    if not kept:
+    if not kept and not allow_empty:
         raise InterestsError("一个方向都没选，没有改动配置")
     data = [d.as_config() for d in kept]
     update_section(root, "interests", data)

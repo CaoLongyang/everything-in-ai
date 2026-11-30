@@ -24,6 +24,7 @@ from eia.profile.synth import (
     VOICE,
     WISHES,
     Chapter,
+    NewsUse,
     Point,
     Profile,
     Rejected,
@@ -254,6 +255,22 @@ def render_body(
     return "\n".join(out)
 
 
+NEWS_MARK = "> 挑新闻用："
+NO_NEWS = "不太会有新闻，不用来挑"
+
+
+def news_line(use: NewsUse) -> str:
+    """兴趣小节里「挑新闻用」那一行（interest-digest.delta-auto.md 第 1 节），你读得到。"""
+    if not use.news:
+        return NEWS_MARK + NO_NEWS
+    parts = [f"方向 {_one_line(use.direction)}"]
+    if use.search:
+        parts.append("关键词 " + "、".join(_one_line(t) for t in use.search))
+    if use.description:
+        parts.append(_one_line(use.description))
+    return NEWS_MARK + " · ".join(parts)
+
+
 def _thin(profile: Profile) -> list[str]:
     """材料还很少的方面：人格七组里空着的组。只写名字，不写问句。
 
@@ -292,6 +309,8 @@ def _chapter(
         )
         if intro:
             out += [f"> {intro}", ""]
+        if sub.news is not None:
+            out += [news_line(sub.news), ""]
         out += own
         public = [p for p in sub.points if not p.private]
         private = [p for p in sub.points if p.private] if sub.key == ABOUT else []

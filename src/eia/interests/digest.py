@@ -27,7 +27,6 @@ from eia.interests.config import (
     InterestsError,
     load_digest_config,
     load_digest_section,
-    load_interests,
 )
 from eia.interests.feedback import Feedback, read_feedback
 from eia.interests.select import balanced
@@ -83,11 +82,9 @@ def run_digest(
     client: llm.Client | None = None,
     dry_run: bool = False,
 ) -> DigestResult:
-    interests = load_interests(root)
-    if not interests:
-        raise InterestsError(
-            "还没有兴趣清单。先运行 eia interests draft 生成草稿，确认后再运行这个命令"
-        )
+    from eia.interests.layers import digest_interests
+
+    interests = digest_interests(root)
     config = load_digest_config(root)
     tz = load_config(root).timezone
     now = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
@@ -261,9 +258,9 @@ def calibrate(
 
     import numpy as np
 
-    interests = load_interests(root)
-    if not interests:
-        raise InterestsError("还没有兴趣清单，先保存一份兴趣再来校准")
+    from eia.interests.layers import digest_interests
+
+    interests = digest_interests(root)
     now = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
     items = [
         item

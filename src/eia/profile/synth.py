@@ -132,6 +132,11 @@ class _Sub(BaseModel):
     summary: str = ""
     points: list[_Point] = []
     examples: list[str] = []  # 只有说话方式用：观察编号
+    # 只有兴趣用：挑新闻用的方向、说明、关键词、会不会有新闻（interest-digest.delta-auto 第 1 节）
+    direction: str = ""
+    news_description: str = ""
+    search: list[str] = []
+    news: bool = True
 
 
 class _Gap(BaseModel):
@@ -211,6 +216,17 @@ class Subsection:
     summary: str = ""
     points: list[Point] = field(default_factory=list)
     examples: list[str] = field(default_factory=list)  # 说话方式的示例原话，程序从观察里取
+    news: NewsUse | None = None  # 只有兴趣有：挑新闻怎么用它
+
+
+@dataclass(frozen=True)
+class NewsUse:
+    """一个兴趣拿来挑新闻时用的东西，写进画像正文那一行「挑新闻用」。"""
+
+    direction: str
+    description: str
+    search: tuple[str, ...] = ()
+    news: bool = True
 
 
 @dataclass
@@ -382,6 +398,12 @@ def _fill(
         if interests is None or not sub.title.strip():
             return  # 没有标题的兴趣不知道放哪
         target = Subsection(INTEREST, sub.title.strip())
+        target.news = NewsUse(
+            " ".join(sub.direction.split()) or "其他",
+            " ".join(sub.news_description.split()),
+            tuple(dict.fromkeys(t.strip() for t in sub.search if t.strip()))[:3],
+            sub.news,
+        )
         interests.subsections.append(target)
     else:
         target = _find(chapters, key)

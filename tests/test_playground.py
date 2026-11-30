@@ -355,7 +355,7 @@ def test_interest_actions(server: tuple[str, str, Path]) -> None:
         {"action": "interests_layers_save", "params": {"vault": str(vault), "directions": []}},
         token,
     )
-    assert "一个方向都没选" in none["error"]
+    assert none == {"directions": 0, "topics": 0}  # 只用画像里的兴趣时，自己的清单可以是空的
 
     rated = _post(
         base,

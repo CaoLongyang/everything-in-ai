@@ -177,7 +177,7 @@ def _stock(vault: Path) -> None:
 
 def test_F13_04_needs_interests_and_items(vault: Path) -> None:
     result = _cli("digest", "run", "--vault", str(vault))
-    assert result.exit_code == 1 and "先运行 eia interests draft" in result.output
+    assert result.exit_code == 1 and "先生成画像（eia profile run --yes）" in result.output
     set_interests(vault, [{"name": "汽车生活"}])
     result = _cli("digest", "run", "--vault", str(vault))
     assert "先运行 eia headlines run" in result.output

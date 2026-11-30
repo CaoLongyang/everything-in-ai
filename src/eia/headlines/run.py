@@ -142,10 +142,11 @@ def interest_feeds(root: Path, config: HeadlinesConfig) -> tuple[Feed, ...]:
     search = config.interest_search
     if search is None:
         return ()
-    from eia.interests.config import InterestsError, load_interests
+    from eia.interests.config import InterestsError
+    from eia.interests.layers import digest_interests
 
     try:
-        interests = load_interests(root)
+        interests = digest_interests(root, required=False)  # 保存的加上画像里的
     except InterestsError as exc:
         raise HeadlinesConfigError(str(exc)) from exc
     feeds: list[Feed] = []

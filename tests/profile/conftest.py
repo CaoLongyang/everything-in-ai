@@ -298,6 +298,15 @@ def _memory_b(ids: list[str], n: int) -> dict[str, Any]:
                 "title": "信仰",
                 "label": "读经",
                 "points": [_point("你读神学", ids[-1:])],
+                "direction": "宗教信仰",
+                "news_description": "神学书、讲座和教会的新闻",
+                "search": ["theology", " ", "theology"],
+            },
+            {
+                "key": "interest",
+                "title": "作业",
+                "points": [_point("你在交数据结构作业", _two(ids, 0, 2))],
+                "news": False,
             },
             {"key": "interest", "title": "", "points": [_point("没有标题的兴趣", ids)]},
             {

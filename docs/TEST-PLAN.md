@@ -288,6 +288,11 @@ eia 这边用 pytest；插件的 F19-08、F19-09、F19-12 至 F19-15 用 Node �
 | F21-04 | `interests suggest` 不加 `--yes` 不发送；发出的只有画像「兴趣」一章的结论（没有「关于我」、证据原话、别的章）；结果写进 `interests/suggest.md`，不直接生效；`news: false` 的标出来、界面上默认不显示 | 自动 |
 | F21-05 | 保存 / `accept --from suggest` 只写 `interests` 段，`config.yaml` 其他内容和注释不变；两层时从对话草稿 accept，原来的话题留在原方向 | 自动 |
 | F21-06 | `digest calibrate` 不调用文本模型、不写文件；分段样例在段内、按分数排、每次一样；`--set` 只改 `digest.min_score` | 自动 |
+| F21-07 | 画像「兴趣」一章每个小节有一行「挑新闻用」：方向、关键词、说明；`news` 为 false 的写「不太会有新闻」；第 2 步的缓存不作废（docs/specs/interest-digest.delta-auto.md） | 自动 |
+| F21-08 | `digest run` 用最新画像里会有新闻的兴趣加上 `config.yaml` 里保存的；同名以保存的为准；`digest.skip` 里的不用；两边都没有时报错说明下一步 | 自动 |
+| F21-09 | 试用台点掉画像来的兴趣只改 `digest.skip`，`config.yaml` 其他内容不变；再点上就从 `skip` 里去掉 | 自动 |
+| F21-10 | 没写 `digest.min_score` 时用 0.45 | 自动 |
+| F21-11 | 「按兴趣搜 Google News」用画像里的兴趣和保存的兴趣，`skip` 的不搜 | 自动 |
 
 ### F6 重复导入
 | 编号 | 验收标准 | 方式 |

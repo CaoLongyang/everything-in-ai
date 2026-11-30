@@ -164,6 +164,8 @@ label.check { display: inline-flex; gap: 6px; align-items: center; color: var(--
 .tpanel { border-top: 1px solid var(--line2); padding-top: 10px; margin-top: 10px; }
 .tpanel h3 { margin: 0 0 4px; font-size: 15px; }
 .tedit { display: grid; gap: 6px; margin: 6px 0 4px; }
+details.adv { margin: 18px 0; }
+details.adv > summary { cursor: pointer; color: var(--ink2); font-size: 14px; margin-bottom: 10px; }
 .band { border-top: 1px solid var(--line2); padding: 8px 0; }
 .band .m { font-size: 13px; color: var(--ink2); margin: 3px 0; }
 .tag.sm { font-size: 12.5px; padding: 1px 8px; border-width: 1px; font-weight: 600; }
@@ -595,8 +597,9 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
         </div>
         <div class="sub" id="manage-interests">
           <div class="card">
-            <h2>我的兴趣清单</h2>
-            <p class="hint">先点你大概感兴趣的<b>方向</b>，选上后会展开它下面的<b>具体话题</b>，再点想要的话题。点话题旁的「改」可以改说明、搜索词和「不要」。只选方向、不选话题也行。保存前会先给你看改了什么，「为你挑的」按保存好的来挑。</p>
+            <h2>我的兴趣</h2>
+            <div id="inUse"></div>
+            <p class="hint">画像里的兴趣会自动拿来挑新闻（标着「画像」，每次生成画像都会更新）。不想要哪个就点掉它；也可以自己点选别的方向和话题、点「改」改说明和关键词。保存前会先给你看改了什么。</p>
             <div id="legacyNote"></div>
             <div id="dirBubbles" class="bubbles"></div>
             <div class="row"><input type="text" id="newDir" placeholder="自己加一个方向"><button id="addDir">加方向</button></div>
@@ -604,6 +607,7 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
             <div class="row"><button class="primary" id="previewInterests">保存…</button></div>
             <div id="interestResult"></div>
           </div>
+          <details class="adv"><summary>高级（一般用不到）</summary>
           <div class="card">
             <h2>让 AI 把画像里的兴趣整理好</h2>
             <p class="hint">把画像「兴趣」一章的结论发给 AI（不发对话原文、原话和「关于我」），让它归到大方向，补上挑新闻用的说明和搜索词。结果会出现在上面的话题里，标着「建议」，你点了才算。</p>
@@ -640,6 +644,7 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
             <div data-out="interests_learn_plan"></div>
             <div data-out="interests_learn"></div>
           </div>
+          </details>
           <div class="card">
             <h2>把今天挑的写成文件</h2>
             <p class="hint">「今天」页里看到的「为你挑的」只是预览；这里把它写进 inbox/digest/ 的当天文件，在 Obsidian 里也能看。</p>
@@ -1389,7 +1394,11 @@ async function loadInterests() {
   const r = await api("interests_layers_get");
   if (r.error) { $("#dirBubbles").innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
   dirs = r.directions.map((d) => ({ ...d, topics: d.topics.map((t) => ({ ...t })) }));
-  savedTopics = new Set(dirs.flatMap((d) => d.topics.filter((t) => t.source === "现在的").map((t) => `${d.name} / ${t.name}`)));
+  savedTopics = new Set(dirs.flatMap((d) => d.topics.filter((t) => t.checked).map((t) => `${d.name} / ${t.name}`)));
+  for (const d of dirs) if (d.topics.some((t) => t.checked && t.source === "画像")) d.checked = true;
+  $("#inUse").innerHTML = r.in_use.length
+    ? `<p><b>现在用来挑新闻的：</b>${r.in_use.map((g) => `${esc(g.direction)}（${g.topics.map((t) => esc(t.name) + (t.source === "画像" ? "<small class=\"src\">画像</small>" : "")).join("、")}）`).join("；")}</p>`
+    : `<p class="hint">还没有兴趣。生成一次画像，画像里的兴趣就会自动拿来挑新闻。</p>`;
   $("#legacyNote").innerHTML = !r.layered && savedTopics.size
     ? `<p class="hint">你现在的 ${savedTopics.size} 个兴趣是以前从对话里归纳的，放在「其他」下面，默认没选。保存新的清单之前，「为你挑的」还按它们挑。</p>` : "";
   editing = null;
@@ -1433,12 +1442,19 @@ function editor(t) {
     <input type="text" data-k="exclude" value="${esc(t.exclude || "")}" placeholder="不要：不想看的方向（可选）"></div>`;
 }
 
+// 画像来的兴趣不写进你的清单：点掉的记成「不用来挑新闻」，其余的自动在用
 function chosenDirections() {
-  return dirs.filter((d) => d.checked).map((d) => ({
+  return dirs.filter((d) => {
+    if (!d.checked) return false;
+    const own = d.topics.some((t) => t.checked && t.source !== "画像");
+    const fromProfile = d.topics.some((t) => t.checked && t.source === "画像");
+    return own || !fromProfile; // 只因为画像里的兴趣才亮着的方向，不当成「只选了方向」存
+  }).map((d) => ({
     name: d.name, description: d.description,
-    topics: d.topics.filter((t) => t.checked).map((t) => ({ name: t.name, description: t.description, exclude: t.exclude, search: t.search })),
+    topics: d.topics.filter((t) => t.checked && t.source !== "画像").map((t) => ({ name: t.name, description: t.description, exclude: t.exclude, search: t.search })),
   }));
 }
+function skippedProfile() { return dirs.flatMap((d) => d.topics.filter((t) => t.source === "画像" && t.news && (!t.checked || !d.checked)).map((t) => t.name)); }
 
 $("#addDir").addEventListener("click", () => {
   const name = $("#newDir").value.trim();
@@ -1449,15 +1465,17 @@ $("#addDir").addEventListener("click", () => {
 
 $("#previewInterests").addEventListener("click", () => {
   const chosen = chosenDirections();
-  const after = new Set(chosen.flatMap((d) => d.topics.length ? d.topics.map((t) => `${d.name} / ${t.name}`) : [`${d.name}（只选方向）`]));
+  const after = new Set([...chosen.flatMap((d) => d.topics.length ? d.topics.map((t) => `${d.name} / ${t.name}`) : [`${d.name}（只选方向）`]),
+    ...dirs.flatMap((d) => d.checked ? d.topics.filter((t) => t.checked && t.source === "画像").map((t) => `${d.name} / ${t.name}`) : [])]);
   const added = [...after].filter((x) => !savedTopics.has(x)), removed = [...savedTopics].filter((x) => !after.has(x));
-  if (!chosen.length) { $("#interestResult").innerHTML = `<div class="term"><span class="err">一个方向都没选</span></div>`; return; }
+  const profileOn = dirs.some((d) => d.checked && d.topics.some((t) => t.checked && t.source === "画像"));
+  if (!chosen.length && !profileOn) { $("#interestResult").innerHTML = `<div class="term"><span class="err">一个兴趣都没选</span></div>`; return; }
   $("#interestResult").innerHTML = `<div class="answer"><b>要保存的改动</b>
       <p>加上（${added.length}）：${added.map(esc).join("；") || "无"}</p>
       <p>去掉（${removed.length}）：${removed.map(esc).join("；") || "无"}</p>
       <button class="primary" id="confirmInterests">确认保存</button></div>`;
   $("#confirmInterests").addEventListener("click", async () => {
-    const r = await api("interests_layers_save", { directions: chosen });
+    const r = await api("interests_layers_save", { directions: chosen, skip: skippedProfile() });
     $("#interestResult").innerHTML = r.error ? `<div class="term"><span class="err">${esc(r.error)}</span></div>` : `<div class="answer">已保存 ${r.directions} 个方向、${r.topics} 个话题。旧配置已备份。</div>`;
     if (!r.error) { loadInterests(); run("digest_picks"); }
   });

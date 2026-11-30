@@ -1,9 +1,9 @@
 # 验收报告
 
-生成时间：2026-11-30 16:03 +0800
+生成时间：2026-11-30 16:54 +0800
 本文件由 check 脚本自动生成，请勿手改。验收标准的原文见 docs/TEST-PLAN.md。
 
-**共 202 条验收标准：196 条通过，0 条失败，6 条未实现。**
+**共 207 条验收标准：201 条通过，0 条失败，6 条未实现。**
 
 ## F1 创建 vault（`eia init`）
 
@@ -290,6 +290,11 @@
 | F21-04 | `interests suggest` 不加 `--yes` 不发送；发出的只有画像「兴趣」一章的结论（没有「关于我」、证据原话、别的章）；结果写进 `interests/suggest.md`，不直接生效；`news: false` 的标出来、界面上默认不显示 | 1 | 通过 |
 | F21-05 | 保存 / `accept --from suggest` 只写 `interests` 段，`config.yaml` 其他内容和注释不变；两层时从对话草稿 accept，原来的话题留在原方向 | 1 | 通过 |
 | F21-06 | `digest calibrate` 不调用文本模型、不写文件；分段样例在段内、按分数排、每次一样；`--set` 只改 `digest.min_score` | 1 | 通过 |
+| F21-07 | 画像「兴趣」一章每个小节有一行「挑新闻用」：方向、关键词、说明；`news` 为 false 的写「不太会有新闻」；第 2 步的缓存不作废（docs/specs/interest-digest.delta-auto.md） | 1 | 通过 |
+| F21-08 | `digest run` 用最新画像里会有新闻的兴趣加上 `config.yaml` 里保存的；同名以保存的为准；`digest.skip` 里的不用；两边都没有时报错说明下一步 | 1 | 通过 |
+| F21-09 | 试用台点掉画像来的兴趣只改 `digest.skip`，`config.yaml` 其他内容不变；再点上就从 `skip` 里去掉 | 1 | 通过 |
+| F21-10 | 没写 `digest.min_score` 时用 0.45 | 1 | 通过 |
+| F21-11 | 「按兴趣搜 Google News」用画像里的兴趣和保存的兴趣，`skip` 的不搜 | 1 | 通过 |
 
 ## F6 重复导入
 
