@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from eia import llm
 from eia.db import history
 from eia.interests.config import (
+    DIRECTIONS,
     OTHER,
     Direction,
     Interest,
@@ -26,6 +27,7 @@ from eia.interests.config import (
     is_layered,
     load_digest_config,
     load_directions,
+    normalize_direction,
     split_terms,
 )
 from eia.interests.prompts import SUGGEST_SYSTEM
@@ -36,33 +38,11 @@ from eia.schema.ids import new_id
 from eia.schema.io import FrontmatterError, atomic_write, read_document, render_document
 from eia.schema.model import SCHEMA_VERSION, EntryType, Status
 
-DIRECTIONS: tuple[str, ...] = (
-    "科技",
-    "AI",
-    "编程",
-    "理财",
-    "商业",
-    "时事",
-    "国际",
-    "科学",
-    "健康",
-    "体育",
-    "游戏",
-    "音乐",
-    "影视",
-    "读书",
-    "历史",
-    "哲学",
-    "宗教信仰",
-    "教育",
-    "旅行",
-    "汽车",
-    "美食",
-)
 SUGGEST = Path("interests") / "suggest.md"
 INTEREST_CHAPTER = "## 兴趣"
 NOT_NEWS_HEADING = "## 看起来不太会有新闻的（默认不显示）"
 DESCRIPTION_CHARS = 120
+SAME_TOPIC = 0.75  # 画像兴趣和保存的话题向量相似度到这里算同一件事（ADR 0006 第 23 条）
 
 _FOOTNOTE = re.compile(r"\[\^\d+\]")
 _POINT = re.compile(r"^- \[[ xX]\] (.+)$")
@@ -158,7 +138,7 @@ def _profile_topic(title: str, points: list[str], use: str) -> tuple[Interest, b
     search: tuple[str, ...] = ()
     for part in (p.strip() for p in use.split(" · ")):
         if part.startswith("方向 "):
-            direction = part.removeprefix("方向 ").strip() or OTHER
+            direction = normalize_direction(part.removeprefix("方向 "))
         elif part.startswith("关键词 "):
             search = split_terms(part.removeprefix("关键词 "))
         else:
@@ -167,12 +147,19 @@ def _profile_topic(title: str, points: list[str], use: str) -> tuple[Interest, b
     return Interest(title, description, search=search, direction=direction), True
 
 
-def digest_interests(root: Path, *, required: bool = True) -> list[Interest]:
+def digest_interests(
+    root: Path,
+    *,
+    required: bool = True,
+    client: llm.Client | None = None,
+    save: bool = True,
+) -> list[Interest]:
     """挑新闻用的兴趣：你保存的，加上最新画像里会有新闻、没被点掉的。
 
     见 interest-digest.delta-auto.md 第 2 节。
 
-    同名的以你保存的为准。
+    和保存的同名、或者意思差不多（向量相似度 ≥ SAME_TOPIC）的画像兴趣不用，以你保存的为准。
+    没配向量模型或者连不上时只按名字去重。
     """
     from eia.interests.config import load_digest_config, load_interests
 
@@ -184,13 +171,38 @@ def digest_interests(root: Path, *, required: bool = True) -> list[Interest]:
         for interest, news in profile_topics(root)
         if news and interest.name not in names and interest.name not in skip
     ]
-    found = saved + auto
+    found = saved + _drop_similar(root, auto, saved, client, save=save)
     if not found and required:
         raise InterestsError(
             "还没有兴趣：先生成画像（eia profile run --yes），画像里的兴趣会自动拿来挑新闻；"
             "也可以在试用台的兴趣清单里自己选"
         )
     return found
+
+
+def _drop_similar(
+    root: Path,
+    auto: list[Interest],
+    saved: list[Interest],
+    client: llm.Client | None,
+    *,
+    save: bool,
+) -> list[Interest]:
+    if not auto or not saved:
+        return auto
+    from eia.interests.vectors import embed_client, embed_texts
+
+    try:
+        import numpy as np
+
+        client = client or embed_client(root)
+        vectors = embed_texts(root, client, [i.text for i in [*auto, *saved]], save=save)
+    except (ImportError, InterestsError, llm.LLMError):
+        return auto
+    matrix = np.asarray(vectors, dtype=float)
+    matrix = matrix / np.clip(np.linalg.norm(matrix, axis=1, keepdims=True), 1e-12, None)
+    sims = matrix[: len(auto)] @ matrix[len(auto) :].T
+    return [i for row, i in enumerate(auto) if float(sims[row].max()) < SAME_TOPIC]
 
 
 def set_skip(root: Path, names: Sequence[str]) -> None:
@@ -311,7 +323,7 @@ def run_suggest(root: Path, plan: SuggestPlan, *, now: dt.datetime | None = None
         name = " ".join(item.name.split())
         if not name:
             continue
-        direction = item.direction.strip() or OTHER
+        direction = normalize_direction(item.direction)
         interest = Interest(
             name,
             " ".join(item.description.split()),

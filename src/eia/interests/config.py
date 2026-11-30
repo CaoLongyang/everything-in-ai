@@ -47,6 +47,41 @@ class Interest:
 
 OTHER = "其他"
 
+# 固定的大方向（interest-digest.delta-layers.md 第 2 节）
+DIRECTIONS: tuple[str, ...] = (
+    "科技",
+    "AI",
+    "编程",
+    "理财",
+    "商业",
+    "时事",
+    "国际",
+    "科学",
+    "健康",
+    "体育",
+    "游戏",
+    "音乐",
+    "影视",
+    "读书",
+    "历史",
+    "哲学",
+    "宗教信仰",
+    "教育",
+    "旅行",
+    "汽车",
+    "美食",
+)
+
+
+def normalize_direction(name: str) -> str:
+    """AI 给的方向名归到固定的大方向：本来就是的照用；包含某个固定方向的取最长的那个
+    （「哲学宗教信仰」→「宗教信仰」）；都不像的放进「其他」。"""
+    name = "".join(name.split())
+    if name in DIRECTIONS or name == OTHER:
+        return name
+    found = [d for d in DIRECTIONS if d.lower() in name.lower()]
+    return max(found, key=len) if found else OTHER
+
 
 @dataclass(frozen=True)
 class Direction:

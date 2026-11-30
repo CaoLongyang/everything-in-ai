@@ -18,6 +18,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from eia.chat.source import normalize
+from eia.interests.config import normalize_direction
 from eia.llm import Client
 from eia.privacy import first_person, scrub
 from eia.profile.extract import Observation
@@ -399,7 +400,7 @@ def _fill(
             return  # 没有标题的兴趣不知道放哪
         target = Subsection(INTEREST, sub.title.strip())
         target.news = NewsUse(
-            " ".join(sub.direction.split()) or "其他",
+            normalize_direction(sub.direction),
             " ".join(sub.news_description.split()),
             tuple(dict.fromkeys(t.strip() for t in sub.search if t.strip()))[:3],
             sub.news,

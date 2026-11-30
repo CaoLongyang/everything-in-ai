@@ -84,11 +84,11 @@ def run_digest(
 ) -> DigestResult:
     from eia.interests.layers import digest_interests
 
-    interests = digest_interests(root)
+    client = client or embed_client(root)
+    interests = digest_interests(root, client=client, save=not dry_run)
     config = load_digest_config(root)
     tz = load_config(root).timezone
     now = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
-    client = client or embed_client(root)
 
     try:
         window = load_headlines_config(root).window_hours
@@ -260,7 +260,8 @@ def calibrate(
 
     from eia.interests.layers import digest_interests
 
-    interests = digest_interests(root)
+    client = client or embed_client(root)
+    interests = digest_interests(root, client=client, save=False)
     now = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
     items = [
         item
@@ -269,7 +270,6 @@ def calibrate(
     ]
     if not items:
         raise InterestsError(f"最近 {days} 天没有报道。先运行 eia headlines run 抓取新闻")
-    client = client or embed_client(root)
     everything = DigestConfig(min_score=1e-9)  # 不设门槛：每篇都要分数
     picks, _, _ = score_items(root, client, items, interests, [], everything, save=False)
     scores = np.asarray([p.score for p in picks], dtype=float)

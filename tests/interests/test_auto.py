@@ -14,7 +14,7 @@ from eia.headlines import run as headlines
 from eia.headlines.config import load_headlines_config
 from eia.interests import digest as digest_mod
 from eia.interests import layers
-from eia.interests.config import InterestsError, load_digest_config
+from eia.interests.config import InterestsError, load_digest_config, normalize_direction
 from eia.schema.vault import CONFIG_NAME
 
 from .conftest import NOW, item, set_interests, stock_items
@@ -137,3 +137,43 @@ def test_F21_11_interest_search_uses_profile_interests(vault: Path) -> None:
     layers.set_skip(vault, ["汽车生活"])
     queries = [f.query for f in headlines.all_feeds(vault, load_headlines_config(vault)) if f.query]
     assert queries == ["宗教信仰", "Java 编程"]
+
+
+# ---------- F21-12 意思差不多的以保存的为准 ----------
+
+SIMILAR = PROFILE.replace(
+    "### 作业",
+    "### 上帝与神学\n\n> 挑新闻用：方向 宗教信仰 · 关键词 神学 · 神学和信仰\n\n"
+    "- [ ] 你读神学\n\n### 作业",
+)
+
+
+def test_F21_12_similar_profile_interest_uses_saved(vault: Path) -> None:
+    (vault / "profile").mkdir(exist_ok=True)
+    (vault / "profile" / "2026-11-30 画像.md").write_text(SIMILAR, encoding="utf-8")
+    set_interests(vault, SAVED)
+    names = [i.name for i in layers.digest_interests(vault)]
+    assert names == ["宗教信仰", "Java 编程", "汽车生活"]  # 「上帝与神学」和保存的「宗教信仰」重复
+
+    data = yaml.safe_load((vault / CONFIG_NAME).read_text(encoding="utf-8"))
+    del data["llm"]["embed"]  # 没有向量模型：只按名字去重，不报错
+    (vault / CONFIG_NAME).write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+    names = [i.name for i in layers.digest_interests(vault)]
+    assert names == ["宗教信仰", "Java 编程", "汽车生活", "上帝与神学"]
+
+
+# ---------- F21-13 方向名归到固定的大方向 ----------
+
+
+def test_F21_13_direction_names_are_normalized(vault: Path) -> None:
+    assert normalize_direction("哲学宗教信仰") == "宗教信仰"  # 两个都包含，取长的
+    assert normalize_direction(" 体育 ") == "体育"
+    assert normalize_direction("宠物") == "其他"
+    assert normalize_direction("") == "其他"
+    (vault / "profile").mkdir(exist_ok=True)
+    (vault / "profile" / "2026-11-30 画像.md").write_text(
+        PROFILE.replace("方向 汽车", "方向 汽车与出行").replace("方向 编程", "方向 宠物"),
+        encoding="utf-8",
+    )
+    found = [(i.name, i.direction) for i, _ in layers.profile_topics(vault)]
+    assert found == [("Java 编程", "其他"), ("汽车生活", "汽车"), ("作业", "其他")]
