@@ -21,15 +21,18 @@ from eia.headlines.run import item_vectors
 from eia.headlines.store import load_items
 from eia.headlines.urls import url_key
 from eia.interests.config import (
+    OTHER,
     DigestConfig,
     Interest,
     InterestsError,
     load_digest_config,
+    load_digest_section,
     load_interests,
 )
 from eia.interests.feedback import Feedback, read_feedback
 from eia.interests.select import balanced
 from eia.interests.vectors import embed_client, embed_texts
+from eia.schema.configedit import update_section
 from eia.schema.ids import new_id
 from eia.schema.io import (
     FrontmatterError,
@@ -188,23 +191,114 @@ def score_items(
 
 
 def render_block(picks: list[Pick], interests: list[Interest], tz: dt.tzinfo | None) -> str:
+    """按大方向分组，组里按话题列（interest-digest.delta-layers.md 第 1 节）。
+
+    兴趣还是 V1 的平铺写法（全在「其他」方向下）时照旧一个话题一节。
+    """
     lines = [START, ""]
     if not picks:
         lines += ["今天没有和你的兴趣足够相关的报道。", ""]
-    for interest in interests:
-        group = [p for p in picks if p.interest == interest.name]
-        if not group:
+    flat = all(i.direction == OTHER for i in interests)
+    directions = list(dict.fromkeys(i.direction or OTHER for i in interests))
+    for direction in directions:
+        members = [i for i in interests if (i.direction or OTHER) == direction]
+        if not any(p.interest == i.name for p in picks for i in members):
             continue
-        lines += [f"### {interest.name}", ""]
-        for pick in group:
-            when = pick.item.published.astimezone(tz).strftime("%m-%d %H:%M")
-            lines.append(
-                f"- **{pick.item.publisher}** · {when} · [{pick.item.title}]({pick.item.url})"
-                f" · 相关度 {pick.score:.2f}"
-            )
-        lines.append("")
+        if not flat:
+            lines += [f"### {direction}", ""]
+        for interest in members:
+            group = [p for p in picks if p.interest == interest.name]
+            if not group:
+                continue
+            if flat:
+                lines += [f"### {interest.name}", ""]
+            elif interest.topic:
+                lines += [f"#### {interest.name}", ""]
+            for pick in group:
+                when = pick.item.published.astimezone(tz).strftime("%m-%d %H:%M")
+                lines.append(
+                    f"- **{pick.item.publisher}** · {when} · [{pick.item.title}]({pick.item.url})"
+                    f" · 相关度 {pick.score:.2f}"
+                )
+            lines.append("")
     lines.append(END)
     return "\n".join(lines)
+
+
+# ---------- min_score 校准（interest-digest.delta-layers.md 第 4 节）----------
+
+CALIBRATE_DAYS = 7
+BANDS = (0.40, 0.45, 0.50, 0.55)
+SAMPLES = 5
+
+
+@dataclass
+class Band:
+    low: float
+    high: float | None  # None = 以上
+    count: int
+    samples: list[Pick]
+
+
+@dataclass
+class Calibration:
+    items: int
+    median: float
+    p90: float
+    p99: float
+    bands: list[Band]
+
+
+def calibrate(
+    root: Path,
+    *,
+    days: int = CALIBRATE_DAYS,
+    now: dt.datetime | None = None,
+    client: llm.Client | None = None,
+) -> Calibration:
+    """给最近几天的报道打分，按分数分段，每段随机挑几篇。只读：不写任何文件，不调用文本模型。"""
+    import random
+
+    import numpy as np
+
+    interests = load_interests(root)
+    if not interests:
+        raise InterestsError("还没有兴趣清单，先保存一份兴趣再来校准")
+    now = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
+    items = [
+        item
+        for item in load_items(root, readonly=True)
+        if item.published >= now - dt.timedelta(days=days)
+    ]
+    if not items:
+        raise InterestsError(f"最近 {days} 天没有报道。先运行 eia headlines run 抓取新闻")
+    client = client or embed_client(root)
+    everything = DigestConfig(min_score=1e-9)  # 不设门槛：每篇都要分数
+    picks, _, _ = score_items(root, client, items, interests, [], everything, save=False)
+    scores = np.asarray([p.score for p in picks], dtype=float)
+    highs: list[float | None] = [*BANDS[1:], None]
+    rng = random.Random(0)  # 固定种子：同样的数据每次列出同样的样例
+    bands: list[Band] = []
+    for low, high in zip(BANDS, highs, strict=True):
+        inside = [p for p in picks if p.score >= low and (high is None or p.score < high)]
+        sample = rng.sample(inside, min(SAMPLES, len(inside)))
+        bands.append(Band(low, high, len(inside), sorted(sample, key=lambda p: -p.score)))
+    return Calibration(
+        len(picks),
+        float(np.median(scores)) if len(scores) else 0.0,
+        float(np.percentile(scores, 90)) if len(scores) else 0.0,
+        float(np.percentile(scores, 99)) if len(scores) else 0.0,
+        bands,
+    )
+
+
+def set_min_score(root: Path, value: float) -> None:
+    """只改 digest.min_score，digest 段的其他设置不变。"""
+    if not 0 < value <= 1:
+        raise InterestsError("门槛应该在 0 到 1 之间")
+    section = load_digest_section(root)
+    section["min_score"] = round(value, 3)
+    update_section(root, "digest", section)
 
 
 def find_digest(root: Path, day: dt.date) -> Path | None:

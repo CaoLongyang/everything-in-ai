@@ -1,0 +1,385 @@
+"""兴趣分两层：大方向和具体话题；候选、保存、AI 补说明。
+
+见 docs/specs/interest-digest.delta-layers.md。
+
+候选有四种来源，全部默认不勾（已经是两层写法时，现在存着的那些勾着）：
+固定的大方向、最新画像「兴趣」一章的小节、现在的兴趣清单、`suggest` 让 AI 补好说明的话题。
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+
+from pydantic import BaseModel
+
+from eia import llm
+from eia.db import history
+from eia.interests.config import (
+    OTHER,
+    Direction,
+    Interest,
+    InterestsError,
+    is_layered,
+    load_directions,
+    split_terms,
+)
+from eia.interests.prompts import SUGGEST_SYSTEM
+from eia.privacy import scrub
+from eia.schema.configedit import update_section
+from eia.schema.ids import new_id
+from eia.schema.io import FrontmatterError, atomic_write, read_document, render_document
+from eia.schema.model import SCHEMA_VERSION, EntryType, Status
+
+DIRECTIONS: tuple[str, ...] = (
+    "科技",
+    "AI",
+    "编程",
+    "理财",
+    "商业",
+    "时事",
+    "国际",
+    "科学",
+    "健康",
+    "体育",
+    "游戏",
+    "音乐",
+    "影视",
+    "读书",
+    "历史",
+    "哲学",
+    "宗教信仰",
+    "教育",
+    "旅行",
+    "汽车",
+    "美食",
+)
+SUGGEST = Path("interests") / "suggest.md"
+INTEREST_CHAPTER = "## 兴趣"
+NOT_NEWS_HEADING = "## 看起来不太会有新闻的（默认不显示）"
+DESCRIPTION_CHARS = 120
+
+_FOOTNOTE = re.compile(r"\[\^\d+\]")
+_POINT = re.compile(r"^- \[[ xX]\] (.+)$")
+_ITEM = re.compile(r"^- \[([ xX])\] \*\*(.+?)\*\*\s*[：:]?\s*(.*)$")
+_SEARCH = re.compile(r"^\s+- 搜索[：:]\s*(.*)$")
+_EXCLUDE = re.compile(r"^\s+- 不要[：:]\s*(.*)$")
+
+
+@dataclass
+class Candidate:
+    """选择界面上的一个话题气泡。"""
+
+    interest: Interest
+    source: str  # 画像 / 现在的 / 建议
+    checked: bool = False
+    news: bool = True
+
+
+@dataclass
+class DirectionChoice:
+    """选择界面上的一个大方向气泡和它下面的话题。"""
+
+    name: str
+    description: str = ""
+    checked: bool = False
+    topics: list[Candidate] = field(default_factory=list)
+
+
+# ---------- 候选 ----------
+
+
+def candidates(root: Path) -> list[DirectionChoice]:
+    """固定的大方向在前，再是现有清单和建议里出现的其他方向；最后是「其他」。"""
+    layered = is_layered(root)
+    found: dict[str, DirectionChoice] = {name: DirectionChoice(name) for name in DIRECTIONS}
+
+    def add(direction: str, candidate: Candidate) -> None:
+        choice = found.setdefault(direction, DirectionChoice(direction))
+        if candidate.interest.name not in {c.interest.name for c in choice.topics}:
+            choice.topics.append(candidate)
+
+    for direction in load_directions(root):
+        choice = found.setdefault(direction.name, DirectionChoice(direction.name))
+        choice.description = choice.description or direction.description
+        choice.checked = choice.checked or layered
+        for topic in direction.topics:
+            add(direction.name, Candidate(topic, "现在的", checked=layered))
+    for name, interest, news in read_suggest(root):
+        add(name, Candidate(interest, "建议", news=news))
+    for interest in profile_topics(root):
+        add(OTHER, Candidate(interest, "画像"))
+    other = found.pop(OTHER, None)
+    ordered = list(found.values())
+    return [*ordered, other] if other else ordered
+
+
+def profile_topics(root: Path) -> list[Interest]:
+    """最新一份画像「兴趣」一章里的每个小节当一个话题，说明取自小节的要点。"""
+    from eia.profile.document import latest_profile
+
+    path = latest_profile(root)
+    if path is None:
+        return []
+    found: list[Interest] = []
+    title, points = "", list[str]()
+    for line in [*_interest_chapter(path).split("\n"), "### "]:
+        if line.startswith("### "):
+            if title:
+                text = "；".join(points)
+                found.append(Interest(title, text[:DESCRIPTION_CHARS], direction=OTHER))
+            title, points = line[4:].strip(), []
+            continue
+        match = _POINT.match(line.strip())
+        if match and title:
+            points.append(_FOOTNOTE.sub("", match.group(1)).strip())
+    return found
+
+
+def _interest_chapter(path: Path) -> str:
+    """画像里「## 兴趣」到下一个「## 」或「# 」之间的正文。"""
+    try:
+        body = read_document(path).body.replace("\r\n", "\n")
+    except FrontmatterError:
+        return ""
+    start = body.find(f"\n{INTEREST_CHAPTER}\n")
+    if start < 0:
+        return ""
+    rest = body[start + 1 + len(INTEREST_CHAPTER) :]
+    ends = [i for i in (rest.find("\n## "), rest.find("\n# ")) if i >= 0]
+    return rest[: min(ends)] if ends else rest
+
+
+# ---------- 保存 ----------
+
+
+def save(root: Path, chosen: Sequence[Direction], *, source: str = "layers") -> list[Direction]:
+    """写进 config.yaml 的 interests 段（整段替换，保留其他内容和注释，先备份）。"""
+    kept: list[Direction] = []
+    names: set[str] = set()
+    for direction in chosen:
+        if not direction.name.strip() or direction.name in {d.name for d in kept}:
+            continue
+        topics = tuple(t for t in direction.topics if t.name.strip() and t.name not in names)
+        names.update(t.name for t in topics)
+        kept.append(Direction(direction.name.strip(), direction.description.strip(), topics))
+    if not kept:
+        raise InterestsError("一个方向都没选，没有改动配置")
+    data = [d.as_config() for d in kept]
+    update_section(root, "interests", data)
+    history.record(root, data, source)
+    return kept
+
+
+def group(interests: Sequence[Interest]) -> list[Direction]:
+    """一条条兴趣按大方向归回两层，方向按第一次出现的顺序。"""
+    found: dict[str, list[Interest]] = {}
+    for interest in interests:
+        found.setdefault(interest.direction or OTHER, []).append(interest)
+    return [Direction(name, "", tuple(topics)) for name, topics in found.items()]
+
+
+# ---------- AI 补说明和搜索词 ----------
+
+
+@dataclass
+class SuggestPlan:
+    text: str
+    topics: int
+    model: str
+    service: str
+
+    @property
+    def chars(self) -> int:
+        return len(self.text)
+
+
+class _Suggested(BaseModel):
+    name: str
+    direction: str = ""
+    description: str = ""
+    search: list[str] = []
+    news: bool = True
+
+
+class _Suggestions(BaseModel):
+    topics: list[_Suggested]
+
+
+def plan_suggest(root: Path) -> SuggestPlan:
+    """要发的只有画像「兴趣」一章的结论：没有对话原文、证据原话、「关于我」。"""
+    from eia.profile.document import latest_profile
+
+    path = latest_profile(root)
+    chapter = _interest_chapter(path) if path else ""
+    if not chapter.strip():
+        raise InterestsError("最新的画像里没有「兴趣」一章。先运行 eia profile run --yes 生成画像")
+    lines = [
+        scrub(_FOOTNOTE.sub("", line)).rstrip()
+        for line in chapter.split("\n")
+        if not line.startswith("[^")
+    ]
+    text = "\n".join(
+        [
+            "可选的大方向：" + "、".join(DIRECTIONS),
+            "",
+            "## 画像里的兴趣",
+            *[line for line in lines if line.strip()],
+        ]
+    )
+    config = llm.get_client(root).config.text
+    topics = sum(1 for line in lines if line.startswith("### "))
+    return SuggestPlan(text, topics, config.model, config.api_base or config.provider)
+
+
+def run_suggest(root: Path, plan: SuggestPlan, *, now: dt.datetime | None = None) -> Path:
+    reply = llm.get_client(root).complete_json(plan.text, _Suggestions, system=SUGGEST_SYSTEM)
+    found: list[tuple[str, Interest, bool]] = []
+    for item in reply.topics:
+        name = " ".join(item.name.split())
+        if not name:
+            continue
+        direction = item.direction.strip() or OTHER
+        interest = Interest(
+            name,
+            " ".join(item.description.split()),
+            search=split_terms(item.search),
+            direction=direction,
+        )
+        found.append((direction, interest, item.news))
+    current = [(d.name, t) for d in load_directions(root) for t in d.topics]
+    return write_suggest(root, found, current, now=now)
+
+
+def write_suggest(
+    root: Path,
+    found: Sequence[tuple[str, Interest, bool]],
+    current: Sequence[tuple[str, Interest]],
+    *,
+    now: dt.datetime | None = None,
+) -> Path:
+    """interests/suggest.md：按大方向列，全部不勾；现在的兴趣也列上（标「现在的」）。"""
+    now = (now or dt.datetime.now(dt.UTC)).replace(microsecond=0)
+    lines = [
+        "# 兴趣建议",
+        "",
+        "> 勾上想要的，再运行 `eia interests accept --from suggest`"
+        "（或在试用台点「保存」）才会生效。",
+        "> 只勾大方向、不选话题也行：在「大方向」一节勾。",
+        "",
+        "## 大方向",
+        "",
+        *(f"- [ ] **{name}**" for name in DIRECTIONS),
+        "",
+    ]
+    news = [(d, i) for d, i, n in found if n]
+    by_direction: dict[str, list[tuple[Interest, str]]] = {}
+    for direction, interest in news:
+        by_direction.setdefault(direction, []).append((interest, ""))
+    for direction, interest in current:
+        by_direction.setdefault(direction, []).append((interest, "（现在的）"))
+    for direction, items in by_direction.items():
+        lines += [f"## {direction}", ""]
+        for interest, tag in items:
+            lines += _item_lines(interest, tag)
+        lines.append("")
+    quiet = [i for _, i, n in found if not n]
+    if quiet:
+        lines += [NOT_NEWS_HEADING, ""]
+        for interest in quiet:
+            lines += _item_lines(interest, "")
+        lines.append("")
+    meta = {
+        "schema": SCHEMA_VERSION,
+        "id": new_id(EntryType.note.value, now),
+        "type": EntryType.note.value,
+        "title": "兴趣建议",
+        "created": now,
+        "status": Status.inbox.value,
+        "tags": [],
+        "source": "eia-interests",
+    }
+    path = root / SUGGEST
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(path, render_document(meta, "\n".join(lines)))
+    return path
+
+
+def _item_lines(interest: Interest, tag: str) -> list[str]:
+    return [
+        f"- [ ] **{interest.name}**：{interest.description}{tag}",
+        f"  - 搜索：{'、'.join(interest.search)}",
+        f"  - 不要：{interest.exclude}",
+    ]
+
+
+def read_suggest(root: Path) -> list[tuple[str, Interest, bool]]:
+    """（方向, 话题, 有没有新闻），不管勾没勾；「大方向」一节不算话题。"""
+    return [(d, i, n) for d, i, n, _ in _parse_suggest(root) if i.topic]
+
+
+def _parse_suggest(root: Path) -> list[tuple[str, Interest, bool, bool]]:
+    path = root / SUGGEST
+    if not path.is_file():
+        return []
+    try:
+        body = read_document(path).body
+    except FrontmatterError:
+        return []
+    found: list[tuple[str, Interest, bool, bool]] = []
+    heading = ""
+    for line in body.replace("\r\n", "\n").split("\n"):
+        if line.startswith("## "):
+            heading = line[3:].strip()
+            continue
+        match = _ITEM.match(line)
+        if match:
+            name = match.group(2).strip()
+            description = re.sub(r"（现在的）\s*$", "", match.group(3)).strip()
+            checked = match.group(1) != " "
+            if heading == "大方向":
+                found.append((name, Interest(name, direction=name, topic=False), True, checked))
+            else:
+                quiet = heading == NOT_NEWS_HEADING[3:]
+                direction = OTHER if quiet else heading or OTHER
+                found.append(
+                    (
+                        direction,
+                        Interest(name, description, direction=direction),
+                        not quiet,
+                        checked,
+                    )
+                )
+            continue
+        if not found:
+            continue
+        direction, last, news, checked = found[-1]
+        search = _SEARCH.match(line)
+        exclude = _EXCLUDE.match(line)
+        if search:
+            last = replace(last, search=split_terms(search.group(1)))
+        elif exclude:
+            last = replace(last, exclude=exclude.group(1).strip())
+        found[-1] = (direction, last, news, checked)
+    return found
+
+
+def accept_suggest(root: Path) -> list[Direction]:
+    """把 suggest.md 里勾上的写进 config.yaml：勾了的大方向、勾了的话题（连同它的方向）。"""
+    if not (root / SUGGEST).is_file():
+        raise InterestsError("还没有兴趣建议，先运行 eia interests suggest --yes")
+    chosen: dict[str, list[Interest]] = {}
+    for direction, interest, _, checked in _parse_suggest(root):
+        if not checked:
+            continue
+        topics = chosen.setdefault(direction, [])
+        if interest.topic:
+            topics.append(interest)
+    if not chosen:
+        raise InterestsError("建议里一项都没勾，没有改动配置")
+    return save(
+        root, [Direction(name, "", tuple(t)) for name, t in chosen.items()], source="suggest"
+    )

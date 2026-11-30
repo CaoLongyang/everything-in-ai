@@ -1,4 +1,9 @@
-"""config.yaml 的 interests 段和 digest 段（docs/specs/interest-digest.md 第 3、5、9 节）。"""
+"""config.yaml 的 interests 段和 digest 段（docs/specs/interest-digest.md 第 3、5、9 节）。
+
+兴趣分两层（docs/specs/interest-digest.delta-layers.md 第 1 节）：大方向下面挂具体话题。
+带 `topics:` 的一项是大方向（`topics: []` 表示只勾了方向、没选话题）；
+没有 `topics:` 的是 V1 的平铺写法，读的时候当作「其他」方向下的话题，不改文件。
+"""
 
 from __future__ import annotations
 
@@ -22,6 +27,8 @@ class Interest:
     description: str = ""
     exclude: str = ""
     search: tuple[str, ...] = ()  # 按兴趣搜新闻用的关键词（headline-radar.delta-sources 第 5 节）
+    direction: str = ""  # 属于哪个大方向；V1 的平铺写法是 OTHER
+    topic: bool = True  # False = 只勾了大方向、没选话题：大方向自己当一条兴趣用
 
     @property
     def text(self) -> str:
@@ -35,6 +42,23 @@ class Interest:
             data["exclude"] = self.exclude
         if self.search:
             data["search"] = list(self.search)
+        return data
+
+
+OTHER = "其他"
+
+
+@dataclass(frozen=True)
+class Direction:
+    name: str
+    description: str = ""
+    topics: tuple[Interest, ...] = ()
+
+    def as_config(self) -> dict[str, Any]:
+        data: dict[str, Any] = {"name": self.name}
+        if self.description:
+            data["description"] = self.description
+        data["topics"] = [topic.as_config() for topic in self.topics]
         return data
 
 
@@ -67,28 +91,76 @@ def _section(root: Path, key: str) -> Any:
 
 
 def load_interests(root: Path) -> list[Interest]:
-    """没有配置时返回空列表。"""
+    """打分用的一条条兴趣：每个话题一条；只勾了大方向的，大方向自己一条。没有配置时返回空列表。"""
+    interests: list[Interest] = []
+    for direction in load_directions(root):
+        if not direction.topics:
+            interests.append(
+                Interest(
+                    direction.name, direction.description, direction=direction.name, topic=False
+                )
+            )
+        interests.extend(direction.topics)
+    return interests
+
+
+def load_directions(root: Path) -> list[Direction]:
+    """两层的兴趣。V1 的平铺写法都放进「其他」方向，排在最后。"""
     section = _section(root, "interests")
     if section is None:
         return []
     if not isinstance(section, list):
         raise InterestsError("config.yaml 里的 interests 应该是一个列表")
-    interests: list[Interest] = []
+    directions: list[Direction] = []
+    loose: list[Interest] = []
     for index, item in enumerate(section, start=1):
-        if isinstance(item, str) and item.strip():
-            interests.append(Interest(item.strip()))
-            continue
-        if not isinstance(item, dict) or not str(item.get("name") or "").strip():
-            raise InterestsError(f"interests 第 {index} 项缺少 name")
-        interests.append(
-            Interest(
-                name=str(item["name"]).strip(),
-                description=str(item.get("description") or "").strip(),
-                exclude=str(item.get("exclude") or "").strip(),
-                search=split_terms(item.get("search")),
+        if isinstance(item, dict) and "topics" in item:
+            name = str(item.get("name") or "").strip()
+            if not name:
+                raise InterestsError(f"interests 第 {index} 项缺少 name")
+            raw = item.get("topics") or []
+            if not isinstance(raw, list):
+                raise InterestsError(f"interests 第 {index} 项（{name}）的 topics 应该是一个列表")
+            topics = tuple(
+                _topic(t, f"{name} 的第 {n} 个话题", name) for n, t in enumerate(raw, start=1)
             )
-        )
-    return interests
+            description = str(item.get("description") or "").strip()
+            directions.append(Direction(name, description, topics))
+            continue
+        loose.append(_topic(item, f"第 {index} 项", OTHER))
+    if loose:
+        directions.append(Direction(OTHER, "", tuple(loose)))
+    return directions
+
+
+def is_layered(root: Path) -> bool:
+    """config.yaml 的兴趣是不是已经是两层的写法。"""
+    section = _section(root, "interests")
+    return isinstance(section, list) and any(
+        isinstance(item, dict) and "topics" in item for item in section
+    )
+
+
+def _topic(item: Any, where: str, direction: str) -> Interest:
+    if isinstance(item, str) and item.strip():
+        return Interest(item.strip(), direction=direction)
+    if not isinstance(item, dict) or not str(item.get("name") or "").strip():
+        raise InterestsError(f"interests {where}缺少 name")
+    return Interest(
+        name=str(item["name"]).strip(),
+        description=str(item.get("description") or "").strip(),
+        exclude=str(item.get("exclude") or "").strip(),
+        search=split_terms(item.get("search")),
+        direction=direction,
+    )
+
+
+def load_digest_section(root: Path) -> dict[str, Any]:
+    """digest 段原样的一份拷贝（没有就是空的）。"""
+    section = _section(root, "digest") or {}
+    if not isinstance(section, dict):
+        raise InterestsError("config.yaml 里的 digest 应该是一组键值")
+    return dict(section)
 
 
 def load_digest_config(root: Path) -> DigestConfig:

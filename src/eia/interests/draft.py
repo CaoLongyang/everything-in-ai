@@ -19,7 +19,14 @@ from pydantic import BaseModel
 from eia import llm
 from eia.chat.reader import ReadChat, Skipped, iter_chats
 from eia.db import history
-from eia.interests.config import Interest, InterestsError, load_interests, split_terms
+from eia.interests.config import (
+    OTHER,
+    Interest,
+    InterestsError,
+    is_layered,
+    load_interests,
+    split_terms,
+)
 from eia.interests.prompts import NAMING_SYSTEM
 from eia.interests.vectors import embed_client, embed_texts
 from eia.schema.configedit import update_section
@@ -360,6 +367,14 @@ def accept(root: Path) -> list[Interest]:
     ]
     if not chosen:
         raise InterestsError("草稿里一项都没勾，没有改动配置")
+    if is_layered(root):
+        # 已经是两层的写法：同名的话题留在原来的方向下，新的放进「其他」（delta-layers）
+        from eia.interests import layers
+
+        where = {i.name: i.direction for i in load_interests(root) if i.topic}
+        placed = [replace(i, direction=where.get(i.name, OTHER)) for i in chosen]
+        layers.save(root, layers.group(placed), source="accept")
+        return placed
     data = [interest.as_config() for interest in chosen]
     update_section(root, "interests", data)
     history.record(root, data, "accept")

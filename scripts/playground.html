@@ -153,6 +153,19 @@ label.check { display: inline-flex; gap: 6px; align-items: center; color: var(--
 /* 我 */
 .labels { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 28px; }
 .tag { display: inline-block; border: 1.4px solid var(--ink); padding: 4px 12px; font-weight: 700; font-size: 15px; }
+.bubbles { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; align-items: center; }
+.bubble { border: 1.4px solid var(--line); border-radius: 999px; padding: 5px 14px; background: transparent; color: var(--ink); cursor: pointer; font-size: 14px; }
+.bubble:hover { border-color: var(--accent); }
+.bubble.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.bubble.sm { font-size: 13px; padding: 3px 11px; }
+.bubble small { opacity: .85; margin-left: 2px; }
+.tb { display: inline-flex; align-items: center; gap: 4px; }
+.tb .src { color: var(--ink2); font-size: 11.5px; }
+.tpanel { border-top: 1px solid var(--line2); padding-top: 10px; margin-top: 10px; }
+.tpanel h3 { margin: 0 0 4px; font-size: 15px; }
+.tedit { display: grid; gap: 6px; margin: 6px 0 4px; }
+.band { border-top: 1px solid var(--line2); padding: 8px 0; }
+.band .m { font-size: 13px; color: var(--ink2); margin: 3px 0; }
 .tag.sm { font-size: 12.5px; padding: 1px 8px; border-width: 1px; font-weight: 600; }
 .ch { border-top: 1px solid var(--line); }
 .ch:first-child { border-top: 1.5px solid var(--ink); }
@@ -583,13 +596,29 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
         <div class="sub" id="manage-interests">
           <div class="card">
             <h2>我的兴趣清单</h2>
-            <p class="hint">勾上的就是你的兴趣，「为你挑的」按它来挑。可以直接改名字和说明；「不要」里写不想看的方向。下面两种方式生成的草稿也会出现在这里，你确认后才生效。</p>
-            <div id="interestList"></div>
-            <div class="row">
-              <button id="addInterest">加一项</button>
-              <button class="primary" id="saveInterests">保存为我的兴趣清单</button>
-            </div>
+            <p class="hint">先点你大概感兴趣的<b>方向</b>，选上后会展开它下面的<b>具体话题</b>，再点想要的话题。点话题旁的「改」可以改说明、搜索词和「不要」。只选方向、不选话题也行。保存前会先给你看改了什么，「为你挑的」按保存好的来挑。</p>
+            <div id="legacyNote"></div>
+            <div id="dirBubbles" class="bubbles"></div>
+            <div class="row"><input type="text" id="newDir" placeholder="自己加一个方向"><button id="addDir">加方向</button></div>
+            <div id="topicPanels"></div>
+            <div class="row"><button class="primary" id="previewInterests">保存…</button></div>
             <div id="interestResult"></div>
+          </div>
+          <div class="card">
+            <h2>让 AI 把画像里的兴趣整理好</h2>
+            <p class="hint">把画像「兴趣」一章的结论发给 AI（不发对话原文、原话和「关于我」），让它归到大方向，补上挑新闻用的说明和搜索词。结果会出现在上面的话题里，标着「建议」，你点了才算。</p>
+            <div class="row">
+              <button data-run="interests_suggest_plan">看看要发什么</button>
+              <button class="primary" data-run="interests_suggest" id="suggestBtn" disabled>确认发送</button>
+            </div>
+            <div data-out="interests_suggest_plan"></div>
+            <div data-out="interests_suggest"></div>
+          </div>
+          <div class="card">
+            <h2>定一个挑选的门槛</h2>
+            <p class="hint">用保存好的兴趣给最近 7 天的新闻打分，按分数分成几段，每段给你看几篇。从哪一段开始大多是你关心的，就点那一段的「从这里开始」。在你的电脑上算，不花钱。</p>
+            <div class="row"><button id="calibrateBtn">看分段样例</button></div>
+            <div id="calibrateOut"></div>
           </div>
           <div class="card">
             <h2>从对话生成兴趣草稿</h2>
@@ -866,6 +895,8 @@ const after = {
   interests_plan(r) { $("#nameBtn").disabled = !(r.exit_code === 0 && /下一步要把/.test(r.stdout)); },
   interests_name(r) { $("#nameBtn").disabled = true; if (r.exit_code === 0) loadInterests(); },
   interests_learn_plan(r) { $("#learnBtn").disabled = !(r.exit_code === 0 && /要把兴趣清单/.test(r.stdout)); },
+  interests_suggest_plan(r) { $("#suggestBtn").disabled = !(r.exit_code === 0 && /要把画像/.test(r.stdout)); },
+  interests_suggest(r) { $("#suggestBtn").disabled = true; if (r.exit_code === 0) loadInterests(); },
   interests_learn(r) { $("#learnBtn").disabled = true; if (r.exit_code === 0) loadInterests(); },
   schedule_remove() { run("schedule_status"); },
   schedule_run_now() { run("schedule_status"); run("headlines_list"); },
@@ -1312,7 +1343,6 @@ $("#fullQ").addEventListener("keydown", (e) => { if (e.key === "Enter") fullSear
 $("#fullQ").addEventListener("input", () => { if (!$("#fullQ").value.trim()) convView(); });
 
 // ---------- 兴趣 ----------
-let interestRows = [];
 
 function drawPicks(r) {
   const box = $("#picks");
@@ -1352,43 +1382,102 @@ function drawPicks(r) {
   });
 }
 
+// 兴趣分两层：先选大方向的气泡，再展开选具体话题（docs/specs/interest-digest.delta-layers.md 第 3 节）
+let dirs = [], savedTopics = new Set(), editing = null;
+
 async function loadInterests() {
-  const r = await api("interests_get");
-  if (r.error) { $("#interestList").innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
-  const byName = new Map();
-  for (const c of r.current) byName.set(c.name, { ...c, description: c.description || "", exclude: c.exclude || "", search: (c.search || []).join("、"), checked: true, tag: "", evidence: "" });
-  for (const d of r.draft) {
-    const old = byName.get(d.name);
-    const tag = old ? (old.description !== d.description || old.exclude !== d.exclude || old.search !== d.search ? "草稿里改过" : "") : "草稿里新增";
-    byName.set(d.name, { ...d, tag: d.checked ? tag : (old ? "草稿建议删除" : "草稿里没勾") });
-  }
-  interestRows = [...byName.values()];
-  drawInterests(r.feedback);
+  const r = await api("interests_layers_get");
+  if (r.error) { $("#dirBubbles").innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
+  dirs = r.directions.map((d) => ({ ...d, topics: d.topics.map((t) => ({ ...t })) }));
+  savedTopics = new Set(dirs.flatMap((d) => d.topics.filter((t) => t.source === "现在的").map((t) => `${d.name} / ${t.name}`)));
+  $("#legacyNote").innerHTML = !r.layered && savedTopics.size
+    ? `<p class="hint">你现在的 ${savedTopics.size} 个兴趣是以前从对话里归纳的，放在「其他」下面，默认没选。保存新的清单之前，「为你挑的」还按它们挑。</p>` : "";
+  editing = null;
+  drawBubbles();
 }
 
-function drawInterests(feedbackCount) {
-  const box = $("#interestList");
-  if (!interestRows.length) { box.innerHTML = `<div class="empty">还没有兴趣。用下面的“从对话生成兴趣草稿”，或者点“加一项”自己写。</div>`; return; }
-  box.innerHTML = (feedbackCount !== undefined ? `<p class="hint">已有 ${feedbackCount} 条评价。</p>` : "") + interestRows.map((it, i) => `<div class="interest" data-i="${i}">
-      <input type="checkbox" ${it.checked ? "checked" : ""} title="勾上才算你的兴趣">
-      <input type="text" data-k="name" value="${esc(it.name)}" placeholder="名字">
-      <input type="text" data-k="description" value="${esc(it.description)}" placeholder="说明：关心的是什么">
-      <input type="text" data-k="exclude" value="${esc(it.exclude)}" placeholder="不要：不想看的方向（可选）">
-      <input type="text" class="kw" data-k="search" value="${esc(it.search || "")}" placeholder="搜索关键词：按兴趣搜新闻时用，顿号分隔（空着就用名字搜）">
-      ${it.tag || it.evidence ? `<div class="ev">${it.tag ? `<span class="tag">${esc(it.tag)}</span> ` : ""}${esc(it.evidence)}</div>` : ""}
-    </div>`).join("");
-  box.querySelectorAll(".interest").forEach((row) => {
-    const it = interestRows[row.dataset.i];
-    row.querySelector("input[type=checkbox]").addEventListener("change", (e) => (it.checked = e.target.checked));
-    row.querySelectorAll("input[type=text]").forEach((inp) => inp.addEventListener("input", () => (it[inp.dataset.k] = inp.value)));
+function topicCount(d) { return d.topics.filter((t) => t.checked).length; }
+
+function drawBubbles() {
+  $("#dirBubbles").innerHTML = dirs.map((d, i) => `<button class="bubble ${d.checked ? "on" : ""}" data-i="${i}">${esc(d.name)}${topicCount(d) ? ` <small>${topicCount(d)}</small>` : ""}</button>`).join("");
+  $("#dirBubbles").querySelectorAll(".bubble").forEach((b) => b.addEventListener("click", () => {
+    const d = dirs[b.dataset.i]; d.checked = !d.checked; drawBubbles();
+  }));
+  $("#topicPanels").innerHTML = dirs.map((d, i) => d.checked ? `<div class="tpanel" data-i="${i}">
+      <h3>${esc(d.name)}</h3>
+      <div class="bubbles">${d.topics.map((t, j) => (t.news || t.checked) ? `<span class="tb"><button class="bubble sm ${t.checked ? "on" : ""}" data-j="${j}">${esc(t.name)}</button><button class="link" data-edit="${j}">改</button>${t.source ? `<small class="src">${esc(t.source)}</small>` : ""}</span>` : "").join("")}
+        <span class="tb"><input type="text" class="newTopic" placeholder="自己加一个话题"><button data-add="1">加</button></span></div>
+      ${editing && editing[0] === i ? editor(d.topics[editing[1]]) : ""}
+    </div>` : "").join("");
+  $("#topicPanels").querySelectorAll(".tpanel").forEach((panel) => {
+    const d = dirs[panel.dataset.i];
+    panel.querySelectorAll("[data-j]").forEach((b) => b.addEventListener("click", () => { const t = d.topics[b.dataset.j]; t.checked = !t.checked; drawBubbles(); }));
+    panel.querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => {
+      const key = [+panel.dataset.i, +b.dataset.edit];
+      editing = editing && editing[0] === key[0] && editing[1] === key[1] ? null : key; drawBubbles();
+    }));
+    panel.querySelector("[data-add]").addEventListener("click", () => {
+      const name = panel.querySelector(".newTopic").value.trim();
+      if (!name || d.topics.some((t) => t.name === name)) return;
+      d.topics.push({ name, description: "", exclude: "", search: "", source: "自己加", checked: true, news: true });
+      drawBubbles();
+    });
+    panel.querySelectorAll(".tedit input").forEach((inp) => inp.addEventListener("input", () => { d.topics[editing[1]][inp.dataset.k] = inp.value; }));
   });
 }
 
-$("#addInterest").addEventListener("click", () => { interestRows.push({ name: "", description: "", exclude: "", search: "", checked: true, tag: "", evidence: "" }); drawInterests(); });
-$("#saveInterests").addEventListener("click", async () => {
-  const r = await api("interests_save", { items: interestRows });
-  $("#interestResult").innerHTML = r.error ? `<div class="term"><span class="err">${esc(r.error)}</span></div>` : `<div class="answer">已保存 ${r.saved} 个兴趣。旧配置备份在 ${esc(r.backup)}</div>`;
-  if (!r.error) { loadInterests(); run("digest_picks"); }
+function editor(t) {
+  return `<div class="tedit">
+    <input type="text" data-k="description" value="${esc(t.description || "")}" placeholder="说明：这个话题的新闻会讲什么，带几个例子更准">
+    <input type="text" data-k="search" value="${esc(t.search || "")}" placeholder="搜索关键词：顿号分隔（空着就用名字搜）">
+    <input type="text" data-k="exclude" value="${esc(t.exclude || "")}" placeholder="不要：不想看的方向（可选）"></div>`;
+}
+
+function chosenDirections() {
+  return dirs.filter((d) => d.checked).map((d) => ({
+    name: d.name, description: d.description,
+    topics: d.topics.filter((t) => t.checked).map((t) => ({ name: t.name, description: t.description, exclude: t.exclude, search: t.search })),
+  }));
+}
+
+$("#addDir").addEventListener("click", () => {
+  const name = $("#newDir").value.trim();
+  if (!name || dirs.some((d) => d.name === name)) return;
+  dirs.splice(Math.max(dirs.length - 1, 0), 0, { name, description: "", checked: true, topics: [] });
+  $("#newDir").value = ""; drawBubbles();
+});
+
+$("#previewInterests").addEventListener("click", () => {
+  const chosen = chosenDirections();
+  const after = new Set(chosen.flatMap((d) => d.topics.length ? d.topics.map((t) => `${d.name} / ${t.name}`) : [`${d.name}（只选方向）`]));
+  const added = [...after].filter((x) => !savedTopics.has(x)), removed = [...savedTopics].filter((x) => !after.has(x));
+  if (!chosen.length) { $("#interestResult").innerHTML = `<div class="term"><span class="err">一个方向都没选</span></div>`; return; }
+  $("#interestResult").innerHTML = `<div class="answer"><b>要保存的改动</b>
+      <p>加上（${added.length}）：${added.map(esc).join("；") || "无"}</p>
+      <p>去掉（${removed.length}）：${removed.map(esc).join("；") || "无"}</p>
+      <button class="primary" id="confirmInterests">确认保存</button></div>`;
+  $("#confirmInterests").addEventListener("click", async () => {
+    const r = await api("interests_layers_save", { directions: chosen });
+    $("#interestResult").innerHTML = r.error ? `<div class="term"><span class="err">${esc(r.error)}</span></div>` : `<div class="answer">已保存 ${r.directions} 个方向、${r.topics} 个话题。旧配置已备份。</div>`;
+    if (!r.error) { loadInterests(); run("digest_picks"); }
+  });
+});
+
+$("#calibrateBtn").addEventListener("click", async () => {
+  const out = $("#calibrateOut");
+  out.innerHTML = `<div class="empty">在打分……</div>`;
+  const r = await api("digest_calibrate", { days: 7 });
+  if (r.error) { out.innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
+  out.innerHTML = `<p class="hint">最近 7 天 ${r.items} 篇。每篇和你兴趣的最高分：一半在 ${r.median.toFixed(2)} 以下，九成在 ${r.p90.toFixed(2)} 以下。现在的门槛是 ${r.current.toFixed(2)}。</p>` +
+    r.bands.map((b, i) => `<div class="band"><div class="row"><b>${b.low.toFixed(2)}${b.high === null ? " 以上" : "–" + b.high.toFixed(2)}</b><span class="hint" style="margin:0">${b.count} 篇</span>
+        ${b.count ? `<button data-i="${i}">从这里开始</button>` : ""}</div>
+        ${b.samples.map((p) => `<div class="m">${p.score.toFixed(2)} · <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.title)}</a> · ${esc(p.interest)}</div>`).join("")}</div>`).join("") +
+    `<div id="calibrateResult"></div>`;
+  out.querySelectorAll(".band button").forEach((b) => b.addEventListener("click", async () => {
+    const low = r.bands[b.dataset.i].low;
+    const res = await api("digest_set_min", { value: low });
+    $("#calibrateResult").innerHTML = res.error ? `<div class="term"><span class="err">${esc(res.error)}</span></div>` : `<div class="answer">门槛改成了 ${low.toFixed(2)}，下次挑新闻起生效。</div>`;
+  }));
 });
 
 // ---------- 设置 ----------

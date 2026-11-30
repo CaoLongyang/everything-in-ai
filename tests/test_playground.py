@@ -326,24 +326,36 @@ def test_interest_actions(server: tuple[str, str, Path]) -> None:
     from eia.interests.feedback import read_feedback
 
     base, token, vault = server
-    got = _post(base, {"action": "interests_get", "params": {"vault": str(vault)}}, token)
-    assert got == {"draft": [], "current": [], "feedback": 0}
-    items = [
-        {"name": "芯片", "description": "半导体", "exclude": "手机", "checked": True},
-        {"name": "不要的", "checked": False},
-        {"name": "", "checked": True},
+    got = _post(base, {"action": "interests_layers_get", "params": {"vault": str(vault)}}, token)
+    assert not got["layered"] and len(got["directions"]) == 21  # 固定的大方向，全部没选
+    assert not any(d["checked"] for d in got["directions"])
+    directions = [
+        {"name": "科技", "topics": [{"name": "芯片", "description": "半导体", "exclude": "手机"}]},
+        {"name": "理财", "topics": []},  # 只选方向
+        {"name": "", "topics": [{"name": "没名字的方向"}]},
     ]
     saved = _post(
-        base, {"action": "interests_save", "params": {"vault": str(vault), "items": items}}, token
+        base,
+        {
+            "action": "interests_layers_save",
+            "params": {"vault": str(vault), "directions": directions},
+        },
+        token,
     )
-    assert saved["saved"] == 1
-    assert [i.as_config() for i in load_interests(vault)] == [
-        {"name": "芯片", "description": "半导体", "exclude": "手机"}
+    assert saved == {"directions": 2, "topics": 1}
+    assert [(i.direction, i.name, i.topic) for i in load_interests(vault)] == [
+        ("科技", "芯片", True),
+        ("理财", "理财", False),
     ]
+    again = _post(base, {"action": "interests_layers_get", "params": {"vault": str(vault)}}, token)
+    tech = next(d for d in again["directions"] if d["name"] == "科技")
+    assert again["layered"] and tech["checked"] and tech["topics"][0]["checked"]
     none = _post(
-        base, {"action": "interests_save", "params": {"vault": str(vault), "items": []}}, token
+        base,
+        {"action": "interests_layers_save", "params": {"vault": str(vault), "directions": []}},
+        token,
     )
-    assert "一项都没勾" in none["error"]
+    assert "一个方向都没选" in none["error"]
 
     rated = _post(
         base,

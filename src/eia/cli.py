@@ -498,13 +498,58 @@ def interests_draft(vault: Path, max_interests: int, yes: bool) -> None:
 
 @interests_group.command(name="accept")
 @click.option("--vault", type=_DIR, default=".", help="vault 所在目录，默认当前目录。")
-def interests_accept(vault: Path) -> None:
-    """把草稿里勾上的项写进 config.yaml（整份替换兴趣清单，旧配置会备份）。"""
+@click.option(
+    "--from",
+    "source",
+    type=click.Choice(["draft", "suggest"]),
+    default="draft",
+    show_default=True,
+    help="draft = interests/draft.md；suggest = interests/suggest.md（两层的建议）。",
+)
+def interests_accept(vault: Path, source: str) -> None:
+    """把草稿或建议里勾上的项写进 config.yaml（整份替换兴趣清单，旧配置会备份）。"""
+    from eia.interests import layers
+
     try:
+        if source == "suggest":
+            directions = layers.accept_suggest(vault)
+            names = [
+                f"{d.name}（{'、'.join(t.name for t in d.topics) or '只选了方向'}）"
+                for d in directions
+            ]
+            click.echo(f"兴趣清单已更新，共 {len(directions)} 个方向：" + "；".join(names))
+            return
         chosen = draft_mod.accept(vault)
     except (InterestsError, VaultError) as exc:
         raise _interests_error(exc) from exc
     click.echo(f"兴趣清单已更新，共 {len(chosen)} 项：" + "、".join(i.name for i in chosen))
+
+
+@interests_group.command(name="suggest")
+@click.option("--vault", type=_DIR, default=".", help="vault 所在目录，默认当前目录。")
+@click.option(
+    "--yes", is_flag=True, help="确认把画像「兴趣」一章的结论发给文本模型。不加就只告诉你要发多少。"
+)
+def interests_suggest(vault: Path, yes: bool) -> None:
+    """把画像里的兴趣整理成「大方向 + 具体话题」，补上说明和搜索词，写到 interests/suggest.md。"""
+    from eia.interests import layers
+
+    try:
+        plan = layers.plan_suggest(vault)
+        click.echo(
+            f"要把画像「兴趣」一章的结论（{plan.topics} 个兴趣、{plan.chars} 字；"
+            f"没有对话原文、证据原话和「关于我」）发给 {plan.model}（{plan.service}）。"
+        )
+        if not yes:
+            click.echo("确认的话加上 --yes 再运行一次；不加就到此为止，什么都没有发出。")
+            return
+        path = layers.run_suggest(vault, plan)
+    except (InterestsError, llm.LLMError, VaultError) as exc:
+        raise _interests_error(exc) from exc
+    click.echo(f"已写建议  {path.relative_to(vault).as_posix()}")
+    click.echo(
+        "勾上想要的，再运行 eia interests accept --from suggest；也可以在试用台的兴趣清单里点选"
+    )
 
 
 @interests_group.command(name="learn")
@@ -803,6 +848,38 @@ def _digest_summary(result: digest_mod.DigestResult, dry_run: bool) -> str:
         f"（因评价排除 {result.dropped_by_feedback}，"
         f"因「不要」排除 {result.dropped_by_exclude}）{where}"
     )
+
+
+@digest_group.command(name="calibrate")
+@click.option("--vault", type=_DIR, default=".", help="vault 所在目录，默认当前目录。")
+@click.option("--days", type=click.IntRange(1, 60), default=7, show_default=True)
+@click.option(
+    "--set", "value", type=click.FloatRange(0, 1, min_open=True), help="把门槛定成这个值。"
+)
+def digest_calibrate(vault: Path, days: int, value: float | None) -> None:
+    """看最近的报道按分数分段的样例，帮你定 min_score（只读，本机计算，不花钱）。"""
+    try:
+        if value is not None:
+            digest_mod.set_min_score(vault, value)
+            click.echo(f"已把 digest.min_score 改成 {value:.3f}")
+            return
+        result = digest_mod.calibrate(vault, days=days)
+    except (InterestsError, VaultError) as exc:
+        raise _interests_error(exc) from exc
+    except llm.LLMError as exc:
+        raise click.ClickException(
+            f"向量模型调用失败：{exc}。如果用的是本地 Ollama，请确认它已经启动"
+        ) from exc
+    click.echo(
+        f"最近 {days} 天 {result.items} 篇报道，每篇和你兴趣的最高分："
+        f"中位数 {result.median:.2f}，p90 {result.p90:.2f}，p99 {result.p99:.2f}"
+    )
+    for band in result.bands:
+        top = f"{band.high:.2f}" if band.high is not None else "以上"
+        click.echo(f"\n{band.low:.2f}–{top}：{band.count} 篇")
+        for pick in band.samples:
+            click.echo(f"  {pick.score:.2f}  [{pick.interest}]  {pick.item.title}")
+    click.echo("\n看从哪一段开始大多是相关的，用 eia digest calibrate --set 那一段的下限 写进配置")
 
 
 @digest_group.command(name="rate")

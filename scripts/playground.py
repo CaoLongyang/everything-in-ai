@@ -849,68 +849,140 @@ def action_interests_learn(params: dict[str, Any]) -> dict[str, Any]:
     return run_cli("interests", "learn", "--vault", _vault(params), "--yes")
 
 
-def action_interests_get(params: dict[str, Any]) -> dict[str, Any]:
+# 兴趣分两层、气泡选择、门槛校准（docs/specs/interest-digest.delta-layers.md）
+
+
+def _topic_json(candidate: Any) -> dict[str, Any]:
+    interest = candidate.interest
+    return {
+        "name": interest.name,
+        "description": interest.description,
+        "exclude": interest.exclude,
+        "search": "、".join(interest.search),
+        "source": candidate.source,
+        "checked": candidate.checked,
+        "news": candidate.news,
+    }
+
+
+def action_interests_layers_get(params: dict[str, Any]) -> dict[str, Any]:
     from eia.interests import draft as draft_mod
-    from eia.interests.config import InterestsError, load_interests
-    from eia.interests.feedback import read_feedback
+    from eia.interests import layers
+    from eia.interests.config import OTHER, InterestsError, is_layered
 
     vault = Path(_vault(params))
-    draft_path = vault / draft_mod.DRAFT
-    draft = []
-    if draft_path.is_file():
-        text = draft_path.read_bytes().decode("utf-8")
-        evidence: dict[str, str] = {}
-        name = None
-        for line in text.splitlines():
-            match = re.match(r"^- \[[ xX]\] \*\*(.+?)\*\*", line)
-            if match:
-                name = match.group(1)
-            elif name and line.strip().startswith("- 依据："):
-                evidence[name] = line.strip().removeprefix("- 依据：")
-        draft = [
-            {
-                "name": i.interest.name,
-                "description": i.interest.description,
-                "exclude": i.interest.exclude,
-                "search": "、".join(i.interest.search),
-                "checked": i.checked,
-                "evidence": re.sub(
-                    r"\[\[[^|\]]+\|([^\]]+)\]\]", r"「\1」", evidence.get(i.interest.name, "")
-                ),
-            }
-            for i in draft_mod.parse_draft(text)
-        ]
     try:
-        current = [i.as_config() for i in load_interests(vault)]
+        found = layers.candidates(vault)
+        layered = is_layered(vault)
     except InterestsError as exc:
         return {"error": str(exc)}
-    return {"draft": draft, "current": current, "feedback": len(read_feedback(vault))}
+    draft_path = vault / draft_mod.DRAFT
+    if draft_path.is_file():  # 「从对话生成兴趣草稿」的结果也当候选，放进「其他」
+        other = next((d for d in found if d.name == OTHER), None)
+        if other is None:
+            other = layers.DirectionChoice(OTHER)
+            found.append(other)
+        names = {c.interest.name for d in found for c in d.topics}
+        for item in draft_mod.parse_draft(draft_path.read_bytes().decode("utf-8")):
+            if item.interest.name not in names:
+                other.topics.append(layers.Candidate(item.interest, "草稿"))
+    return {
+        "layered": layered,
+        "directions": [
+            {
+                "name": d.name,
+                "description": d.description,
+                "checked": d.checked,
+                "topics": [_topic_json(c) for c in d.topics],
+            }
+            for d in found
+        ],
+    }
 
 
-def action_interests_save(params: dict[str, Any]) -> dict[str, Any]:
-    """页面上勾选、修改后直接写进 config.yaml 的 interests 段（效果同 eia interests accept）。"""
-    from eia.interests.config import Interest, split_terms
-    from eia.schema.configedit import update_section
+def action_interests_layers_save(params: dict[str, Any]) -> dict[str, Any]:
+    from eia.interests import layers
+    from eia.interests.config import Direction, Interest, InterestsError, split_terms
 
     vault = Path(_vault(params))
-    chosen = [
-        Interest(
-            _clean(i.get("name")),
-            _clean(i.get("description")),
-            _clean(i.get("exclude")),
-            split_terms(i.get("search")),
+    chosen = []
+    for d in params.get("directions") or []:
+        if not isinstance(d, dict) or not _clean(d.get("name")):
+            continue
+        name = _clean(d.get("name"))
+        topics = tuple(
+            Interest(
+                _clean(t.get("name")),
+                _clean(t.get("description")),
+                _clean(t.get("exclude")),
+                split_terms(t.get("search")),
+                direction=name,
+            )
+            for t in d.get("topics") or []
+            if isinstance(t, dict) and _clean(t.get("name"))
         )
-        for i in params.get("items") or []
-        if isinstance(i, dict) and i.get("checked") and _clean(i.get("name"))
-    ]
-    if not chosen:
-        return {"error": "一项都没勾，没有改动配置"}
-    data = [i.as_config() for i in chosen]
-    backup = update_section(vault, "interests", data)
-    from eia.db import history
+        chosen.append(Direction(name, _clean(d.get("description")), topics))
+    try:
+        saved = layers.save(vault, chosen, source="playground")
+    except InterestsError as exc:
+        return {"error": str(exc)}
+    return {"directions": len(saved), "topics": sum(len(d.topics) for d in saved)}
 
-    history.record(vault, data, "playground")
-    return {"saved": len(chosen), "backup": str(backup)}
+
+def action_interests_suggest_plan(params: dict[str, Any]) -> dict[str, Any]:
+    return run_cli("interests", "suggest", "--vault", _vault(params))
+
+
+def action_interests_suggest(params: dict[str, Any]) -> dict[str, Any]:
+    return run_cli("interests", "suggest", "--vault", _vault(params), "--yes")
+
+
+def action_digest_calibrate(params: dict[str, Any]) -> dict[str, Any]:
+    from eia.interests.config import InterestsError, load_digest_config
+    from eia.interests.digest import calibrate
+    from eia.llm import LLMError
+
+    vault = Path(_vault(params))
+    try:
+        result = calibrate(vault, days=int(params.get("days") or 7))
+        current = load_digest_config(vault).min_score
+    except (InterestsError, LLMError) as exc:
+        return {"error": str(exc)}
+    return {
+        "items": result.items,
+        "median": result.median,
+        "p90": result.p90,
+        "p99": result.p99,
+        "current": current,
+        "bands": [
+            {
+                "low": b.low,
+                "high": b.high,
+                "count": b.count,
+                "samples": [
+                    {
+                        "title": p.item.title,
+                        "url": p.item.url,
+                        "score": p.score,
+                        "interest": p.interest,
+                    }
+                    for p in b.samples
+                ],
+            }
+            for b in result.bands
+        ],
+    }
+
+
+def action_digest_set_min(params: dict[str, Any]) -> dict[str, Any]:
+    from eia.interests.config import InterestsError
+    from eia.interests.digest import set_min_score
+
+    try:
+        set_min_score(Path(_vault(params)), float(params.get("value") or 0))
+    except (InterestsError, ValueError) as exc:
+        return {"error": str(exc)}
+    return {"saved": True}
 
 
 def action_digest_run(params: dict[str, Any]) -> dict[str, Any]:
