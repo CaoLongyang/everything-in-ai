@@ -124,6 +124,9 @@ class _Point(BaseModel):
     private: bool = False  # 只有「关于我」用：含个人信息
     tone: Tone = "中性"  # 只有人格用
     fallback: str = ""  # 只有硬规则用：证据不够时放进哪个小节
+    reading: bool = (
+        False  # 只有人格用：这条也用到了长期阅读记录（profile.delta-reading.md 第 4 节）
+    )
 
 
 class _Sub(BaseModel):
@@ -176,6 +179,7 @@ class Point:
     when: str = ""  # 核对过的发生时间（2025-09、2025、从小）；空的就用「提到」的日期
     private: bool = False
     tone: Tone = "中性"
+    reading: bool = False  # 人格条目也用到了长期阅读记录：证据后面标「＋长期阅读记录」
 
     @property
     def last_day(self) -> str | None:
@@ -253,6 +257,7 @@ class Profile:
     unsupported: int = 0  # 没有证据、或证据不够又没处放的要点，丢掉
     memory_traits: int = 0  # 记忆里写成描述人的句子、被丢掉的要点
     persona_repeats: int = 0  # 人格里和记忆字面很像、被丢掉的要点
+    reading: list[str] = field(default_factory=list)  # 长期阅读记录的统计句，只发给人格那次请求
 
     @property
     def thin(self) -> list[str]:
@@ -287,12 +292,17 @@ def synthesize(
     *,
     titles: dict[str, str],
     own_rules: Sequence[str] = (),
+    reading: Sequence[str] = (),
 ) -> Profile:
     numbered, omitted = _fit(list(observations), titles)
     by_id = {f"O{i}": obs for i, (obs, _) in enumerate(numbered, start=1)}
     base = "\n".join([*(line for _, line in numbered), *_rejected_lines(rejected)])
     profile = Profile(
-        labels=[], chapters=_empty_chapters(), omitted=omitted, own_rules=list(own_rules)
+        labels=[],
+        chapters=_empty_chapters(),
+        omitted=omitted,
+        own_rules=list(own_rules),
+        reading=[line.strip() for line in reading if line.strip()],
     )
     chapters = {c.key: c for c in profile.chapters}
     gaps: list[tuple[str, str]] = []
@@ -300,6 +310,8 @@ def synthesize(
         if not numbered:
             continue
         prompt = base + _written(profile)
+        if system == PART_PERSONA and profile.reading:
+            prompt += _reading_block(profile.reading)
         reply = client.complete_json(prompt, _Reply, system=system)
         if system == PART_PERSONA:
             profile.labels = _labels(reply.labels)
@@ -326,6 +338,18 @@ def synthesize(
             first_person(scrub(g.strip(), terms)) for g in instructions.guidelines if g.strip()
         ]
     return profile
+
+
+def _reading_block(lines: Sequence[str]) -> str:
+    """只有统计句，不带新闻标题（profile.delta-reading.md 第 4、7 节）。"""
+    return "\n\n".join(
+        [
+            "",
+            "【长期阅读记录】程序统计的看新闻记录，只是辅助：它只能加强已经有对话证据（观察编号）的条目，"
+            "不能单独写出一条；用到它的条目把 reading 设为 true。",
+            "\n".join(f"- {line}" for line in lines),
+        ]
+    )
 
 
 def summary_text(profile: Profile) -> str:
@@ -454,6 +478,7 @@ def _fill(
                 when,
                 point.private and key == ABOUT,
                 point.tone if persona else "中性",
+                point.reading and persona and bool(profile.reading),
             )
         )
 
@@ -593,6 +618,7 @@ def _scrub_persona(profile: Profile) -> None:
                     p.when,
                     p.private,
                     p.tone,
+                    p.reading,
                 )
                 for p in sub.points
             ]

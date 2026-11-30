@@ -46,6 +46,10 @@ PRIVATE_NOTE = (
     "> 下面几条含个人信息，只留在这个文件里：「给 AI 的说明」不用它们，访谈和聊聊也不发。"
 )
 OWN_RULE = "（你自己写的）"
+INTERESTS = "interests"
+READING_MARK = (
+    "；＋长期阅读记录"  # 人格条目也用到了长期阅读记录（profile.delta-reading.md 第 4 节）
+)
 EXAMPLES_HEADING = "**示例原话**"
 EXAMPLE_MARK = "- 「"  # 示例原话的行：访谈和聊聊只发结论，不发这些
 AI_HEADING = "## 给 AI 的说明"
@@ -134,6 +138,7 @@ def write_profile(
     now: dt.datetime,
     tz: dt.tzinfo | None,
     skipped: int = 0,
+    recent: Sequence[str] = (),
 ) -> Path:
     folder = root / dir_for(EntryType.profile.value)
     folder.mkdir(parents=True, exist_ok=True)
@@ -157,7 +162,9 @@ def write_profile(
             "chats": chats,
             "model": model,
         }
-        body = render_body(profile, rejected, links=links, span=span, chats=chats, skipped=skipped)
+        body = render_body(
+            profile, rejected, links=links, span=span, chats=chats, skipped=skipped, recent=recent
+        )
         try:
             create_new(path, render_document(meta, body))
         except FileExistsError:
@@ -174,7 +181,12 @@ def render_body(
     span: str,
     chats: int,
     skipped: int = 0,
+    recent: Sequence[str] = (),
 ) -> str:
+    """recent：兴趣一章最后程序写的「最近在看的」（profile.delta-reading.md 第 3 节）。
+
+    没有阅读记录时是空的。
+    """
     notes: list[str] = []  # 文末的证据脚注
     strong, weak = profile.tones
     out = [
@@ -222,7 +234,12 @@ def render_body(
             part_shown = chapter.part
             out += [f"# {PART_TITLES[chapter.part]}", ""]
         out += [f"## {chapter.title}", ""]
-        out += _chapter(chapter, profile, links, notes)
+        if chapter.key == INTERESTS and recent and not chapter.subsections:
+            out += [*recent]  # 只有程序统计的时候，不再写「（还没有）」
+        else:
+            out += _chapter(chapter, profile, links, notes)
+            if chapter.key == INTERESTS:
+                out += [*recent]
     out += ["---", "", AI_HEADING, "", "### 系统提示词", ""]
     if profile.system_prompt:
         out += ["> 可以直接复制给 ChatGPT、Claude 等 AI，让它一开始就了解你。", ""]
@@ -340,7 +357,8 @@ def _point(
     shown = [_evidence(obs, links) for obs in point.evidence[:EVIDENCE_SHOWN]]
     if len(point.evidence) > EVIDENCE_SHOWN:
         shown.append(f"……还有 {len(point.evidence) - EVIDENCE_SHOWN} 条")
-    notes.append(f"[^{number}]: 把握{point.confidence} · {count}：" + "；".join(shown))
+    reading = READING_MARK if point.reading else ""
+    notes.append(f"[^{number}]: 把握{point.confidence} · {count}：" + "；".join(shown) + reading)
     text = _one_line(point.text)
     if wish:
         first, last = _month_day(point.first_day), _month_day(point.last_day)

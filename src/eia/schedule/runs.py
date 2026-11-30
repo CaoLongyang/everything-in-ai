@@ -45,7 +45,23 @@ def _headlines(root: Path) -> str:
     )
     if result.feeds and working == 0:
         raise JobFailed(f"所有新闻源都连不上（{summary}）")
-    return summary + _digest(root)
+    return summary + _digest(root) + _liked(root)
+
+
+def _liked(root: Path, now: dt.datetime | None = None) -> str:
+    """顺便更新这个月的「我在意的新闻」（profile.delta-reading.md 第 9 节）。
+
+    失败只记一句，不算这次运行失败。
+    """
+    from eia.headlines.reading import write_liked
+
+    try:
+        result = write_liked(root, now=now)
+    except Exception as exc:  # 只是汇总，失败不影响雷达和兴趣过滤的结果
+        return f"；我在意的新闻没更新：{_reason(exc)}"
+    if result.skipped:
+        return f"；我在意的新闻跳过：{result.skipped}"
+    return f"；我在意的新闻 {result.count} 条" if result.path else ""
 
 
 def _digest(root: Path) -> str:

@@ -1019,7 +1019,32 @@ async function refreshHome() {
   run("headlines_list"); run("digest_picks");
 }
 
-const ACT_NAME = { open: "点开了", like: "多看这类", dislike: "少看这类", hide: "不看这类", restore: "恢复了" };
+const ACT_NAME = { open: "点开了", like: "多看这类", dislike: "少看这类", hide: "不看这类", restore: "恢复了", read: "读了", skip: "划走", share: "复制了链接", clip: "剪藏了", asked: "问了 AI" };
+
+// 读了多久：点开原文后试用台切到后台，回来时算离开了多久；最多算 10 分钟，在后端截（profile.delta-reading.md 第 2 节）
+let pendingRead = null;
+function startRead(params) { pendingRead = { params, t0: Date.now(), left: false }; }
+document.addEventListener("visibilitychange", () => {
+  if (!pendingRead) return;
+  if (document.hidden) { pendingRead.left = true; return; }
+  if (!pendingRead.left) return;
+  const { params, t0 } = pendingRead;
+  pendingRead = null;
+  api("headlines_event", { ...params, event: "read", seconds: Math.round((Date.now() - t0) / 1000) });
+});
+// 复制链接：复制成功才记一条 share
+async function copyLink(btn, url, params) {
+  try { await navigator.clipboard.writeText(url); } catch { btn.textContent = "复制不了"; return; }
+  btn.textContent = "已复制"; btn.classList.add("on");
+  api("headlines_event", { ...params, event: "share" });
+}
+// 出现过：看得见的条目每次打开试用台报一次，第 3 个不同的日子还没点过算划走（后端判断）
+const seenSent = new Set();
+function reportSeen(items) {
+  const fresh = items.filter((x) => x.direction && !seenSent.has(x.key || x.url));
+  fresh.forEach((x) => seenSent.add(x.key || x.url));
+  if (fresh.length) api("headlines_seen", { items: fresh });
+}
 const fmt = (x) => (x || 0).toFixed(2);
 const signed = (x) => (x > 0 ? "+" : x < 0 ? "−" : "±") + Math.abs(x || 0).toFixed(2);
 const hlOpened = new Set(), hlGroupOpen = new Set();
@@ -1029,7 +1054,9 @@ function hlItem(e, n) {
   const why = hlData.classified && e.interest
     ? `<div class="why">${esc(e.direction)} 权重 ${fmt(e.weight)} × 和「${esc(e.interest)}」相似 ${fmt(e.similarity)} = ${fmt(e.score)}</div>` : "";
   const tags = (e.explore ? `<span class="tag explore">换换口味</span>` : "") + (hlData.classified ? `<span class="tag">${esc(e.direction)}</span>` : "");
-  const acts = hlData.classified ? `<div class="quiet-acts"><button data-ev="like" data-k="${esc(e.id)}" data-d="${esc(e.direction)}">多看这类</button><button data-ev="dislike" data-k="${esc(e.id)}" data-d="${esc(e.direction)}">少看这类</button></div>` : "";
+  const link = (e.sources[0] || {}).url || "";
+  const share = link ? `<button data-share="${esc(link)}" data-k="${esc(e.id)}" data-d="${esc(e.direction)}">复制链接</button>` : "";
+  const acts = hlData.classified ? `<div class="quiet-acts"><button data-ev="like" data-k="${esc(e.id)}" data-d="${esc(e.direction)}">多看这类</button><button data-ev="dislike" data-k="${esc(e.id)}" data-d="${esc(e.direction)}">少看这类</button>${share}</div>` : "";
   return `<div class="hl"><div class="n">${String(n).padStart(2, "0")}</div><div><h4>${tags}${esc(e.title)}</h4>
       <div class="m"><b>${e.count} 家媒体</b>在报道 · ${esc(e.sources.slice(0, 3).map((x) => x.publisher).join("、"))}${e.sources.length > 3 ? " 等" : ""} · ${esc((e.created || "").slice(0, 10))}</div>${why}${acts}</div>
       <details data-k="${esc(e.id)}" data-d="${esc(e.direction)}"><summary>看看各家怎么报道</summary><ul>${e.sources.map((x) => `<li><b>${esc(x.publisher)}</b> · <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a></li>`).join("")}</ul></details></div>`;
@@ -1062,9 +1089,19 @@ function drawHeadlines() {
   }
   // preventDefault：「不看这类」在方向标题里，点它不要顺带展开 / 收起这个方向
   box.querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", (ev) => { ev.preventDefault(); hlEvent(b.dataset.ev, b.dataset.k || "", b.dataset.d); }));
+  const groupItems = (d) => ((hlData.groups.find((g) => g.direction === d) || {}).items || []).map((e) => ({ key: e.id, direction: e.direction }));
   box.querySelectorAll("details[data-g]").forEach((el) => el.addEventListener("toggle", () => {
-    if (el.open) hlGroupOpen.add(el.dataset.g); else hlGroupOpen.delete(el.dataset.g);
+    if (el.open) { hlGroupOpen.add(el.dataset.g); reportSeen(groupItems(el.dataset.g)); } else hlGroupOpen.delete(el.dataset.g);
   }));
+  box.querySelectorAll("[data-share]").forEach((b) => b.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    copyLink(b, b.dataset.share, { key: b.dataset.k, direction: b.dataset.d });
+  }));
+  if (hlData.classified) {
+    const visible = [...hlGroupOpen].flatMap(groupItems);
+    if (hlData.explore) visible.push({ key: hlData.explore.id, direction: hlData.explore.direction });
+    reportSeen(visible);
+  }
   box.querySelectorAll("[data-more]").forEach((b) => b.addEventListener("click", () => {
     const d = b.dataset.more;
     if (hlGroupOpen.has(d)) hlGroupOpen.delete(d); else hlGroupOpen.add(d);
@@ -1077,7 +1114,10 @@ function drawHeadlines() {
       hlEvent("open", el.dataset.k, el.dataset.d, false);
     };
     el.addEventListener("toggle", () => { if (el.open) opened(); });
-    el.querySelectorAll("a").forEach((a) => a.addEventListener("click", opened));
+    el.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => {
+      opened();
+      if (hlData.classified) startRead({ key: el.dataset.k, direction: el.dataset.d });
+    }));
   });
   drawWhy();
 }
@@ -1497,6 +1537,7 @@ function drawPicks(r) {
       <div class="rate">
         <button data-v="yes" class="${p.relevant === true ? "on" : ""}">有用</button>
         <button data-v="no" class="${p.relevant === false ? "on no" : ""}">没用</button>
+        ${p.direction ? `<button data-v="share">复制链接</button>` : ""}
         <span class="hint" style="margin:0" data-state></span>
       </div>
       <details><summary>多说几句（可选）</summary><div class="row">
@@ -1516,7 +1557,16 @@ function drawPicks(r) {
     yes.addEventListener("click", () => { relevant = relevant === true ? null : true; yes.classList.toggle("on", relevant === true); no.classList.remove("on", "no"); save(); });
     no.addEventListener("click", () => { relevant = relevant === false ? null : false; no.classList.toggle("on", relevant === false); no.classList.toggle("no", relevant === false); yes.classList.remove("on"); save(); });
     row.querySelector('[data-v="save"]').addEventListener("click", save);
+    if (!p.direction) return;
+    const which = { url: p.url, title: p.title, direction: p.direction };
+    row.querySelector(".t a").addEventListener("click", () => {
+      api("headlines_event", { ...which, event: "open" });
+      startRead(which);
+    });
+    const share = row.querySelector('[data-v="share"]');
+    share.addEventListener("click", () => copyLink(share, p.url, which));
   });
+  reportSeen(r.picks.filter((p) => p.direction).map((p) => ({ url: p.url, direction: p.direction })));
 }
 
 // 兴趣分两层：先选大方向的气泡，再展开选具体话题（docs/specs/interest-digest.delta-layers.md 第 3 节）

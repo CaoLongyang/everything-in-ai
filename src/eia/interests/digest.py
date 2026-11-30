@@ -62,7 +62,13 @@ _END_RE = re.compile(r"^<!-- eia:digest:end -->[ \t]*\r?$", re.MULTILINE)
 class Pick:
     item: Item
     interest: str
-    score: float
+    score: float  # 和兴趣的相似度：门槛按它
+    weight: float = 1.0  # 兴趣所在方向的权重：只影响排序（profile.delta-reading.md 第 6 节）
+    direction: str = ""
+
+    @property
+    def rank(self) -> float:
+        return round(self.weight * self.score, 3)
 
 
 @dataclass
@@ -122,7 +128,21 @@ def run_digest(
         per_group=config.per_interest,
         max_items=config.max_items,
     )
-    result.picks = [Pick(item, interest, score) for item, interest, score in chosen]
+    weights = _direction_weights(root, interests, now, client, save=not dry_run)
+    directions = {i.name: i.direction or OTHER for i in interests}
+    result.picks = sorted(
+        (
+            Pick(
+                item,
+                name,
+                score,
+                weights.get(directions.get(name, OTHER), 1.0),
+                directions.get(name, OTHER),
+            )
+            for item, name, score in chosen
+        ),
+        key=lambda p: -p.rank,
+    )
     if not dry_run:
         path, created = _write(root, result.picks, interests, today, now, tz)
         result.path, result.created = path, created
@@ -130,6 +150,23 @@ def run_digest(
             shown[url_key(pick.item.url)] = today.isoformat()
         _save_shown(root, shown, now)
     return result
+
+
+def _direction_weights(
+    root: Path, interests: list[Interest], now: dt.datetime, client: llm.Client, *, save: bool
+) -> dict[str, float]:
+    """和大事用同一套方向权重（动作记录 + 剪藏 + 问了 AI）；收起的方向是 0。"""
+    from eia.headlines import rank
+    from eia.headlines.reading import derived_events
+
+    events = rank.read_events(root)
+    derived = derived_events(
+        root, events, rank.load_headlines(root), interests, client=client, save=save
+    )
+    weights, _ = rank.current_weights(
+        sorted([*events, *derived], key=lambda e: e.time), rank.starts(interests), now
+    )
+    return {w.direction: w.value for w in weights}
 
 
 def score_items(
@@ -244,6 +281,12 @@ class Calibration:
     p90: float
     p99: float
     bands: list[Band]
+    rated: int = 0  # 有「有用 / 没用」的评价条数
+    suggested: float | None = None  # 评价够多时按评价建议的门槛
+
+
+SUGGEST_MIN_RATED = 30
+SUGGEST_USELESS = 0.3  # 高于门槛的那些里「没用」最多占这么多
 
 
 def calibrate(
@@ -280,13 +323,40 @@ def calibrate(
         inside = [p for p in picks if p.score >= low and (high is None or p.score < high)]
         sample = rng.sample(inside, min(SAMPLES, len(inside)))
         bands.append(Band(low, high, len(inside), sorted(sample, key=lambda p: -p.score)))
+    rated = [f for f in read_feedback(root, readonly=True) if f.relevant is not None]
     return Calibration(
         len(picks),
         float(np.median(scores)) if len(scores) else 0.0,
         float(np.percentile(scores, 90)) if len(scores) else 0.0,
         float(np.percentile(scores, 99)) if len(scores) else 0.0,
         bands,
+        rated=len(rated),
+        suggested=_suggest(root, client, interests, rated),
     )
+
+
+def _suggest(
+    root: Path, client: llm.Client, interests: list[Interest], rated: list[Feedback]
+) -> float | None:
+    """评价 ≥ 30 条时：让高于门槛的那些里「没用」不超过三成的最低分数（只建议，不改配置）。"""
+    import numpy as np
+
+    if len(rated) < SUGGEST_MIN_RATED or not interests:
+        return None
+
+    def unit(rows: list[list[float]]) -> Any:
+        matrix = np.asarray(rows, dtype=float)
+        return matrix / np.clip(np.linalg.norm(matrix, axis=1, keepdims=True), 1e-12, None)
+
+    title_vecs = unit(embed_texts(root, client, [f.title for f in rated], save=False))
+    interest_vecs = unit(embed_texts(root, client, [i.text for i in interests], save=False))
+    scores = (title_vecs @ interest_vecs.T).max(axis=1)
+    pairs = [(round(float(x), 3), f.relevant) for x, f in zip(scores, rated, strict=True)]
+    for low in sorted({score for score, _ in pairs}):  # 同分的一起算：门槛是「≥ 它」
+        above = [relevant for score, relevant in pairs if score >= low]
+        if sum(r is False for r in above) <= SUGGEST_USELESS * len(above):
+            return round(low, 2)
+    return None
 
 
 def set_min_score(root: Path, value: float) -> None:

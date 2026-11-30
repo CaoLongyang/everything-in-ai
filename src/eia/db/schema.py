@@ -6,7 +6,7 @@ import sqlite3
 from pathlib import Path
 
 DB_PATH = Path(".eia") / "eia.db"
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 
 class DatabaseError(Exception):
@@ -104,6 +104,16 @@ CREATE TABLE IF NOT EXISTS profile_gaps (
     profile TEXT NOT NULL,          -- 来自哪一版画像（文件名）
     created TEXT NOT NULL,
     asked TEXT                      -- 带给聊聊或访谈出题的时间；空 = 还没问过
+);
+""",
+    # 大事在试用台上哪几天出现过：第 3 个不同的日子还没点开算「划走」
+    # （profile.delta-reading.md 第 2 节）
+    5: """
+CREATE TABLE IF NOT EXISTS seen (
+    key TEXT NOT NULL,              -- 大事的 id；为你挑的那几篇是链接的 url_key
+    day TEXT NOT NULL,
+    direction TEXT NOT NULL,
+    PRIMARY KEY (key, day)
 );
 """,
 }

@@ -268,19 +268,47 @@ def action_headlines_list(params: dict[str, Any]) -> dict[str, Any]:
 
 
 def action_headlines_event(params: dict[str, Any]) -> dict[str, Any]:
-    """记一条动作：点开、想多看、没兴趣、不看这类、恢复。"""
-    from eia.headlines import rank
+    """记一条动作：点开、多看、少看、不看这类、恢复、读了（带秒数）、复制链接。
 
+    为你挑的那几篇没有大事文件：带上 url 和 title，key 用链接的 url_key
+    （profile.delta-reading.md 第 2 节）。
+    """
+    from eia.headlines import rank
+    from eia.headlines.urls import url_key
+
+    url = str(params.get("url") or "")
+    seconds = params.get("seconds")
     try:
         rank.record(
             Path(_vault(params)),
-            str(params.get("key") or ""),
+            url_key(url) if url else str(params.get("key") or ""),
             str(params.get("direction") or ""),
             str(params.get("event") or ""),
+            seconds=float(seconds) if isinstance(seconds, int | float) else None,
+            title=str(params.get("title") or "") if url else "",
+            url=url,
         )
     except rank.RankError as exc:
         return {"error": str(exc)}
     return {"ok": True}
+
+
+def action_headlines_seen(params: dict[str, Any]) -> dict[str, Any]:
+    """试用台上看得见的条目：记下今天出现过，第 3 个不同的日子还没点过的记一条划走。"""
+    from eia.headlines import rank
+    from eia.headlines.urls import url_key
+
+    vault = Path(_vault(params))
+    shown = [
+        (
+            url_key(str(x["url"])) if x.get("url") else str(x.get("key") or ""),
+            str(x.get("direction") or ""),
+        )
+        for x in params.get("items") or []
+        if isinstance(x, dict)
+    ]
+    skipped = rank.note_seen(vault, shown, tz=load_config(vault).timezone)
+    return {"skipped": len(skipped)}
 
 
 def action_headlines_events_clear(params: dict[str, Any]) -> dict[str, Any]:
@@ -1047,6 +1075,8 @@ def action_digest_picks(params: dict[str, Any]) -> dict[str, Any]:
                 "title": pick.item.title,
                 "publisher": pick.item.publisher,
                 "interest": pick.interest,
+                "direction": pick.direction,
+                "weight": pick.weight,
                 "score": pick.score,
                 "published": pick.item.published.isoformat(),
                 "relevant": fb.relevant if fb else None,

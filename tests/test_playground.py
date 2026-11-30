@@ -101,7 +101,7 @@ def test_actions(server: tuple[str, str, Path]) -> None:
     assert listed["explore"] is None and listed["recent"] == []
     event = {"vault": str(vault), "key": "k1", "direction": "体育", "event": "like"}
     assert _post(base, {"action": "headlines_event", "params": event}, token) == {"ok": True}
-    bad = {**event, "event": "share"}
+    bad = {**event, "event": "clip"}  # 剪藏从文件现算，不能从试用台记
     assert (
         "没有这个动作" in _post(base, {"action": "headlines_event", "params": bad}, token)["error"]
     )

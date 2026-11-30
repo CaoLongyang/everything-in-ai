@@ -1,14 +1,16 @@
 """大事按兴趣方向归类、排版，方向权重随使用调整（docs/specs/headline-radar.delta-rank.md）。
 
 推荐分 = 方向权重 × 兴趣相似度。归类和相似度都用本机向量模型算，显示时算、不写进大事文件。
-动作（点开、👍、👎、不看这类）记在 vault 的 interests/headline-events.jsonl，权重随时从它重新算。
+动作（点开、多看、少看、不看这类、读了、划走、复制链接）记在 vault 的
+interests/headline-events.jsonl，权重随时从它重新算；剪藏和「问了 AI」不写进记录，
+算的时候从文件现算（profile.delta-reading.md 第 2 节）。
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import json
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -47,8 +49,24 @@ FLOOR = 0.35  # 最高分也低于它：哪个方向都不太像，归「时事�
 FALLBACKS = ("时事", "国际")
 ON, OFF = 1.0, 0.5  # 起点：在用的方向、其他方向
 OPEN, LIKE, DISLIKE, HIDE, RESTORE = "open", "like", "dislike", "hide", "restore"
-STEPS = {OPEN: 0.05, LIKE: 0.15, DISLIKE: -0.15}
-ACTIONS = (OPEN, LIKE, DISLIKE, HIDE, RESTORE)
+READ, SKIP, SHARE = "read", "skip", "share"
+CLIP, ASKED = "clip", "asked"  # 程序从剪藏和对话里现算，不写进记录
+STEPS = {
+    OPEN: 0.05,
+    LIKE: 0.15,
+    DISLIKE: -0.15,
+    READ: 0.05,
+    SKIP: -0.01,
+    SHARE: 0.15,
+    CLIP: 0.2,
+    ASKED: 0.2,
+}
+ACTIONS = (OPEN, LIKE, DISLIKE, HIDE, RESTORE, READ, SKIP, SHARE)  # 能写进记录的
+ONCE = (READ, SKIP)  # 同一条只算一次
+ENGAGED = (OPEN, READ, LIKE, DISLIKE, SHARE)  # 做过这些的不算「划走」
+READ_MIN = 60  # 读了至少这么多秒才算「读了」
+READ_CAP = 600  # 离开再久也只算 10 分钟
+SKIP_DAYS = 3  # 在这么多个不同的日子出现过、一次都没点开，算划走
 MAX_WEIGHT = 2.0
 DECAY = 0.02  # 每过一天往起点挪 2%
 CHANGE_DAYS = 7
@@ -64,17 +82,27 @@ class RankError(Exception):
 @dataclass(frozen=True)
 class Event:
     time: dt.datetime
-    key: str  # 大事的 id
+    key: str  # 大事的 id；为你挑的那几篇是链接
     direction: str
     action: str
+    seconds: int | None = None  # 只有 read：离开试用台多久
+    title: str = ""  # 为你挑的那几篇没有大事文件，标题和链接记在这里
+    url: str = ""
 
-    def as_json(self) -> dict[str, str]:
-        return {
+    def as_json(self) -> dict[str, Any]:
+        data: dict[str, Any] = {
             "time": self.time.astimezone(dt.UTC).isoformat(),
             "key": self.key,
             "direction": self.direction,
             "action": self.action,
         }
+        if self.seconds is not None:
+            data["seconds"] = self.seconds
+        if self.title:
+            data["title"] = self.title
+        if self.url:
+            data["url"] = self.url
+        return data
 
 
 @dataclass
@@ -133,8 +161,17 @@ def read_events(root: Path) -> list[Event]:
         try:
             data: dict[str, Any] = json.loads(line)
             time = dt.datetime.fromisoformat(data["time"])
-            event = Event(time, str(data["key"]), str(data["direction"]), str(data["action"]))
-        except (ValueError, KeyError, TypeError):
+            seconds = data.get("seconds")
+            event = Event(
+                time,
+                str(data["key"]),
+                str(data["direction"]),
+                str(data["action"]),
+                int(seconds) if seconds is not None else None,
+                str(data.get("title") or ""),
+                str(data.get("url") or ""),
+            )
+        except (ValueError, KeyError, TypeError, AttributeError):
             continue  # 坏行跳过，不影响其他
         if event.action in ACTIONS and time.tzinfo is not None:
             found.append(event)
@@ -142,7 +179,15 @@ def read_events(root: Path) -> list[Event]:
 
 
 def record(
-    root: Path, key: str, direction: str, action: str, *, now: dt.datetime | None = None
+    root: Path,
+    key: str,
+    direction: str,
+    action: str,
+    *,
+    now: dt.datetime | None = None,
+    seconds: float | None = None,
+    title: str = "",
+    url: str = "",
 ) -> Event:
     if action not in ACTIONS:
         raise RankError(f"没有这个动作：{action}")
@@ -150,12 +195,55 @@ def record(
         raise RankError(f"没有这个方向：{direction}")
     if action not in (HIDE, RESTORE) and not key.strip():
         raise RankError("缺少是哪条大事")
-    event = Event((now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC), key, direction, action)
+    if action == READ and (seconds is None or seconds < 0):
+        raise RankError("「读了」要带上读了多少秒")
+    event = Event(
+        (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC),
+        key,
+        direction,
+        action,
+        min(READ_CAP, int(seconds)) if action == READ and seconds is not None else None,
+        " ".join(title.split())[:200],
+        url.strip()[:500],
+    )
     path = root / EVENTS
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8", newline="\n") as handle:
         handle.write(json.dumps(event.as_json(), ensure_ascii=False) + "\n")
     return event
+
+
+def note_seen(
+    root: Path,
+    shown: Iterable[tuple[str, str]],
+    *,
+    now: dt.datetime | None = None,
+    tz: dt.tzinfo | None = None,
+) -> list[Event]:
+    """试用台上看得见的大事（key, 方向）记下今天出现过；第 3 个不同的日子还没点过的，记一条划走。"""
+    from eia.db import database
+
+    now = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
+    day = now.astimezone(tz).date().isoformat()
+    pairs = {k: d for k, d in shown if k.strip() and d in (*DIRECTIONS, OTHER)}
+    if not pairs:
+        return []
+    events = read_events(root)
+    engaged = {e.key for e in events if e.action in ENGAGED}
+    skipped = {e.key for e in events if e.action == SKIP}
+    reached: list[tuple[str, str]] = []
+    with database(root) as conn:
+        for key, direction in pairs.items():
+            conn.execute(
+                "INSERT OR IGNORE INTO seen (key, day, direction) VALUES (?, ?, ?)",
+                (key, day, direction),
+            )
+            if key in engaged or key in skipped:
+                continue
+            (days,) = conn.execute("SELECT COUNT(*) FROM seen WHERE key = ?", (key,)).fetchone()
+            if days >= SKIP_DAYS:
+                reached.append((key, direction))
+    return [record(root, key, direction, SKIP, now=now) for key, direction in reached]
 
 
 def clear_events(root: Path) -> bool:
@@ -186,6 +274,7 @@ def replay(
     hidden: set[str] = set()
     last: dict[str, dt.datetime] = {}
     opened: set[tuple[str, dt.date]] = set()
+    once: set[tuple[str, str]] = set()
     applied: list[tuple[Event, float]] = []
 
     def settle(direction: str, until: dt.datetime) -> None:
@@ -210,11 +299,9 @@ def replay(
             hidden.discard(direction)
             value[direction] = start[direction]
         else:
-            day = (event.key, event.time.date())
-            if event.action == OPEN and day in opened:
+            if not _counts(event, opened, once):
                 applied.append((event, 0.0))
                 continue
-            opened.add(day)
             value[direction] = min(MAX_WEIGHT, max(0.0, value[direction] + STEPS[event.action]))
         after = 0.0 if direction in hidden else value[direction]
         applied.append((event, round(after - before, 4)))
@@ -225,6 +312,24 @@ def replay(
         for d, v in value.items()
     }
     return weights, applied
+
+
+def _counts(event: Event, opened: set[tuple[str, dt.date]], once: set[tuple[str, str]]) -> bool:
+    """这条动作改不改权重：点开同一条一天一次；读了（够 60 秒）、划走同一条只算一次。"""
+    if event.action == OPEN:
+        day = (event.key, event.time.date())
+        if day in opened:
+            return False
+        opened.add(day)
+        return True
+    if event.action == READ and (event.seconds or 0) < READ_MIN:
+        return False
+    if event.action in ONCE:
+        mark = (event.key, event.action)
+        if mark in once:
+            return False
+        once.add(mark)
+    return True
 
 
 def current_weights(
@@ -303,16 +408,25 @@ def rank(
     except InterestsError:
         interests = []
     events = read_events(root)
-    weights, applied = current_weights(events, starts(interests), now)
     titles = {h.id: h.title for h in headlines}
-    recent = [(e, delta, titles.get(e.key, "")) for e, delta in reversed(applied)][:RECENT]
-    by_name = {w.direction: w for w in weights}
+
+    def recent_of(applied: list[tuple[Event, float]]) -> list[tuple[Event, float, str]]:
+        return [(e, d, e.title or titles.get(e.key, "")) for e, d in reversed(applied)][:RECENT]
 
     try:
         sims = _similarities(root, headlines, interests, client, save=save)
     except (ImportError, InterestsError, llm.LLMError) as exc:
+        weights, applied = current_weights(events, starts(interests), now)
         group = Group("", 0.0, False, _ordered(headlines, by_score=False))
-        return Ranking(False, [group], None, weights, recent, note=f"没有归类：{exc}")
+        return Ranking(False, [group], None, weights, recent_of(applied), note=f"没有归类：{exc}")
+
+    from eia.headlines.reading import derived_events
+
+    derived = derived_events(root, events, headlines, interests, client=client, save=save)
+    events = sorted([*events, *derived], key=lambda e: e.time)
+    weights, applied = current_weights(events, starts(interests), now)
+    recent = recent_of(applied)
+    by_name = {w.direction: w for w in weights}
 
     for headline, (direction, interest, similarity) in zip(headlines, sims, strict=True):
         weight = by_name[direction]
@@ -353,12 +467,24 @@ def _similarities(
     save: bool,
 ) -> list[tuple[str, str, float]]:
     """每条大事：（方向，最像的兴趣名，和它的相似度）。"""
+    return classify_titles(root, [h.title for h in headlines], interests, client, save=save)
+
+
+def classify_titles(
+    root: Path,
+    titles: Sequence[str],
+    interests: Sequence[Interest],
+    client: llm.Client | None,
+    *,
+    save: bool,
+) -> list[tuple[str, str, float]]:
+    """每个标题：（方向，最像的兴趣名，和它的相似度）。大事和剪藏都用它归方向。"""
     import numpy as np
 
     from eia.interests.vectors import embed_client, embed_texts
 
     client = client or embed_client(root)
-    if not headlines:
+    if not titles:
         return []
     texts = direction_texts(interests)
     names = list(texts)
@@ -367,14 +493,14 @@ def _similarities(
         matrix = np.asarray(rows, dtype=float)
         return matrix / np.clip(np.linalg.norm(matrix, axis=1, keepdims=True), 1e-12, None)
 
-    title_vecs = unit(embed_texts(root, client, [h.title for h in headlines], save=save))
+    title_vecs = unit(embed_texts(root, client, list(titles), save=save))
     direction_vecs = unit(embed_texts(root, client, list(texts.values()), save=save))
     to_direction = title_vecs @ direction_vecs.T
     if interests:
         interest_vecs = unit(embed_texts(root, client, [i.text for i in interests], save=save))
         to_interest = title_vecs @ interest_vecs.T
     found: list[tuple[str, str, float]] = []
-    for row in range(len(headlines)):
+    for row in range(len(titles)):
         scores = {name: float(to_direction[row, n]) for n, name in enumerate(names)}
         direction = max(scores, key=lambda d: scores[d])
         if scores[direction] < FLOOR:  # 哪个都不太像：时事、国际里挑更像的

@@ -460,6 +460,27 @@ def headlines_catalog(vault: Path) -> None:
             click.echo(f"  {mark}  {source.feed.name:24}  {snippet}")
 
 
+@headlines_group.command(name="liked")
+@click.option("--vault", type=_DIR, default=".", help="vault 所在目录，默认当前目录。")
+@click.option("--month", default=None, help="哪个月，写成 2026-11；默认这个月。")
+def headlines_liked(vault: Path, month: str | None) -> None:
+    """更新「我在意的新闻」：这个月你点过多看、有用、复制、剪藏、问了 AI 的（本机计算）。"""
+    from eia.headlines.reading import ReadingError, write_liked
+
+    try:
+        load_config(vault)
+        result = write_liked(vault, month=month)
+    except (ReadingError, VaultError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    if result.skipped:
+        click.echo(f"跳过  {result.skipped}")
+    elif result.path is None:
+        click.echo(f"{result.month} 还没有你在意的新闻，没有建文件")
+    else:
+        verb = "新建" if result.created else "更新"
+        click.echo(f"{verb}  {result.path}（{result.count} 条）")
+
+
 @main.group(name="interests")
 def interests_group() -> None:
     """兴趣清单：从对话生成草稿、确认、根据评价改进。"""
@@ -880,6 +901,16 @@ def digest_calibrate(vault: Path, days: int, value: float | None) -> None:
         for pick in band.samples:
             click.echo(f"  {pick.score:.2f}  [{pick.interest}]  {pick.item.title}")
     click.echo("\n看从哪一段开始大多是相关的，用 eia digest calibrate --set 那一段的下限 写进配置")
+    if result.suggested is not None:
+        click.echo(
+            f"按你的 {result.rated} 条评价，建议门槛 {result.suggested:.2f}"
+            "（高于它的那些里「没用」不超过三成）；只是建议，没有改配置"
+        )
+    elif result.rated:
+        click.echo(
+            f"你已经评价了 {result.rated} 条，"
+            f"到 {digest_mod.SUGGEST_MIN_RATED} 条以后会按评价建议门槛"
+        )
 
 
 @digest_group.command(name="rate")

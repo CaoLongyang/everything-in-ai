@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from eia import llm
+from eia.headlines import reading as reading_mod
+from eia.interests.config import InterestsError
 from eia.profile import extract as extract_mod
 from eia.profile import gaps as gaps_mod
 from eia.profile import interview
@@ -100,6 +102,14 @@ def plan_profile(
     )
 
 
+def _reading(root: Path, now: dt.datetime | None) -> reading_mod.Report:
+    """看新闻的记录（本机统计）。没有记录、或者读不了，就当没有，不影响画像。"""
+    try:
+        return reading_mod.report(root, now=now, save=True)  # 向量进缓存，下次不用重算
+    except (InterestsError, llm.LLMError):
+        return reading_mod.Report()
+
+
 def run_profile(
     root: Path,
     plan: Plan,
@@ -122,7 +132,15 @@ def run_profile(
     previous = latest_profile(root)
     rejected = read_rejected(previous)
     titles = {m.chat.id: m.chat.title for m in plan.materials}
-    profile = synthesize(client, observations, rejected, titles=titles, own_rules=own_rules(root))
+    reading = _reading(root, now)
+    profile = synthesize(
+        client,
+        observations,
+        rejected,
+        titles=titles,
+        own_rules=own_rules(root),
+        reading=[long.line for long in reading.long_terms],
+    )
     # 还不清楚的地方：不想聊的、跳过的、还没想好的先过滤掉（persona-groups 第 4 节）
     settings_path = root / PROFILE_DIR / interview.SETTINGS
     settings = (
@@ -141,9 +159,22 @@ def run_profile(
         model=plan.model,
         now=now or dt.datetime.now(dt.UTC),
         tz=tz,
+        recent=reading_mod.render_recent(reading) if reading.signals else (),
     )
     when = now or dt.datetime.now(dt.UTC)
     saved_gaps = gaps_mod.save(root, profile.gaps, profile=path.stem, now=when)
+    # 说的和看的对不上：变成聊聊的问题（profile.delta-reading.md 第 5 节）
+    said = [
+        (sub.title, sub.news.direction, sub.news.news)
+        for chapter in profile.chapters
+        if chapter.key == "interests"
+        for sub in chapter.subsections
+        if sub.news is not None
+    ]
+    mismatched = gaps_mod.keep(
+        reading_mod.find_gaps(reading, said), settings, interview.read_rounds(root)
+    )
+    saved_gaps += gaps_mod.save(root, mismatched, profile=reading_mod.GAP_SOURCE, now=when)
     return Result(
         path=path,
         gaps=saved_gaps,

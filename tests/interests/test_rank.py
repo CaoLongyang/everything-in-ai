@@ -235,7 +235,7 @@ def test_F22_07_events_file(news: Path) -> None:
     assert [e.action for e in rank.read_events(news)] == ["open"]
 
     with pytest.raises(rank.RankError, match="没有这个动作"):
-        rank.record(news, "k1", "汽车", "share")
+        rank.record(news, "k1", "汽车", "clip")  # 剪藏从文件现算，不能写进记录
     with pytest.raises(rank.RankError, match="没有这个方向"):
         rank.record(news, "k1", "宠物", "like")
     with pytest.raises(rank.RankError, match="哪条大事"):
