@@ -123,7 +123,6 @@ class FakeModel:
         self.network_down = False
         self.ask_reply: list[dict[str, Any]] | None = None  # 访谈：不设就用下面的默认问题
         self.chat_replies: list[dict[str, Any]] = []  # 聊聊：按顺序用；用完了给不重复的默认问题
-        self.lopsided = False  # 人格部分多写几条短处
 
     @property
     def extract_prompts(self) -> list[str]:
@@ -198,22 +197,6 @@ class FakeModel:
             )
         ids = re.findall(r"^\[(O\d+)\]", prompt, flags=re.MULTILINE)
         reply = PART_REPLIES[system](ids, len(self.calls))
-        if system == PART_PERSONA and self.lopsided:
-            for j, group in ((0, "emotions"), (2, "doing")):  # 每组最多 3 条，分两组放
-                reply["subsections"].append(
-                    {
-                        "key": group,
-                        "points": [
-                            # 两条证据：不会被只有一条证据的要点当成重复
-                            _point(
-                                f"{group}短处{i}",
-                                [ids[(i + j) % len(ids)], ids[(i + j + 1) % len(ids)]],
-                                tone="短处",
-                            )
-                            for i in range(2)
-                        ],
-                    }
-                )
         return Reply(json.dumps(reply, ensure_ascii=False))
 
     def _extract(self, prompt: str) -> dict[str, Any]:
@@ -344,6 +327,11 @@ def _memory_b(ids: list[str], n: int) -> dict[str, Any]:
     }
 
 
+def _two(ids: list[str], a: int, b: int) -> list[str]:
+    """两条观察的编号；观察少的测试里按实际条数取。"""
+    return [ids[a % len(ids)], ids[b % len(ids)]]
+
+
 def _persona(ids: list[str], n: int) -> dict[str, Any]:
     return {
         "labels": ["追问到底", "信仰压力测试", "追问到底", "a", "b", "c", "d"],
@@ -353,26 +341,30 @@ def _persona(ids: list[str], n: int) -> dict[str, Any]:
                 "label": "规矩",
                 "points": [
                     _point("你几乎总是先问为什么", ids, tone="长处"),
-                    _point("只有一个对话的硬规则", ids[:1], fallback="thinking"),
+                    _point("两个对话的硬规则", _two(ids, 0, 1), fallback="thinking"),
                     _point("没处放的硬规则", ids[:1]),
                 ],
             },
             {
                 "key": "identity",
                 "points": [
-                    _point(f"你是虚构的学生{SECRET_NAME}，学号 {SECRET_ID}", ids[1:2], kind="state")
+                    _point(
+                        f"你是虚构的学生{SECRET_NAME}，学号 {SECRET_ID}",
+                        _two(ids, 1, 3),
+                        kind="state",
+                    )
                 ],
             },
             {
                 "key": "voice",
                 "label": "短句",
-                "points": [_point("你说话很短", ids[2:3])],
+                "points": [_point("你说话很短", _two(ids, 2, 3))],
                 "examples": [ids[1], "O999", ids[1]],
             },
             {
                 "key": "values",
                 "label": "信仰压力测试",
-                "points": [_point("你看重信仰", ids[-1:], tone="长处")],
+                "points": [_point("你看重信仰", _two(ids, 0, 3), tone="长处")],
             },
             {
                 "key": "hidden",
@@ -380,17 +372,15 @@ def _persona(ids: list[str], n: int) -> dict[str, Any]:
                 "points": [
                     _point("跨话题的同一种劲头", ids),
                     _point("只有一个对话的猜测", ids[:1]),
+                    _point("只有一个对话的推断", ids[1:2]),  # 人格里一个对话撑不起
                 ],
             },
             {"key": "tensions", "points": [_point("张力不再有这一节", ids)]},
             {
                 "key": "people",
                 "points": [
-                    _point("你在找房子这件事", [ids[0], ids[2 % len(ids)]]),  # 复述记忆里的事
-                    *(
-                        _point(f"相处{i}", [ids[i % 2 % len(ids)], ids[(i % 2 + 2) % len(ids)]])
-                        for i in range(4)
-                    ),
+                    _point("你在找房子这件事", _two(ids, 0, 2)),  # 复述记忆里的事
+                    *(_point(f"相处{i}", _two(ids, 0, 2)) for i in range(4)),
                 ],
             },
             {"key": "education", "points": [_point("不该写在人格里", ids)]},

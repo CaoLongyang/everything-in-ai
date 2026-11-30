@@ -94,7 +94,8 @@ DECISIONS = "decisions"
 WISHES = "wishes"
 WISH_STATUSES = ("在做", "在想", "放下了")
 HIDDEN = "hidden"
-HIDDEN_MIN_CHATS = 2  # 「你可能没意识到的你」每条至少几个不同对话（profile.delta-v2b.md 第 6 节）
+# 人格（含「你可能没意识到的你」）每条至少几个不同对话（profile.delta-persona-groups.md 第 8 节）
+PERSONA_MIN_CHATS = 2
 RULES = "rules"
 RULES_MIN_CHATS = 3  # 硬规则至少几个不同对话（profile.delta-split.md 第 8 节第 3 条）
 MAX_RULES = 7
@@ -406,8 +407,9 @@ def _fill(
             continue
         chats = len({o.chat_id for o in evidence})
         place: Subsection | None = target
-        if key == HIDDEN and chats < HIDDEN_MIN_CHATS:
-            profile.unsupported += 1  # 一个对话撑不起「你没意识到的你」
+        if persona and chats < PERSONA_MIN_CHATS:
+            # 人格说的是「你是这样的人」，一个对话撑不起（2026-11-30 作者：没有就不写）
+            profile.unsupported += 1
             continue
         if key == RULES and (chats < RULES_MIN_CHATS or len(target.points) >= MAX_RULES):
             fallback = point.fallback.strip()

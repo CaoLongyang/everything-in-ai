@@ -175,7 +175,7 @@ def test_F18_04_evidence_is_checked_and_counted(vault: Path) -> None:
     [hidden] = sub(result, "hidden").points
     assert (hidden.chats, hidden.days) == (3, 3)
     assert "只有一个对话的猜测" not in text  # 「没意识到的你」要至少 2 个对话
-    assert result.profile.unsupported == 3  # 加上没处放的硬规则
+    assert result.profile.unsupported == 4  # 加上没处放的硬规则、一个对话的推断
     line = next(x for x in text.splitlines() if x.startswith("- [ ] 跨话题的同一种劲头[^"))
     number = line.rsplit("[^", 1)[1].rstrip("]")
     assert f"\n[^{number}]: 把握高 · 3 个对话、3 天：「" in text

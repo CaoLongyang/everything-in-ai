@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import datetime as dt
 from pathlib import Path
 
 from eia.privacy import HIDDEN, first_person, scrub
+from eia.profile import document as document_mod
 from eia.profile import interview
 from eia.profile import supplement as supplement_mod
 from eia.profile import synth as synth_mod
@@ -96,7 +96,7 @@ def test_F18_38_hard_rules_need_three_chats(vault: Path) -> None:
     )
     result = _run(vault)
     assert [p.text for p in sub(result, "rules").points] == ["你几乎总是先问为什么"]
-    assert "只有一个对话的硬规则" in [p.text for p in sub(result, "thinking").points]
+    assert "两个对话的硬规则" in [p.text for p in sub(result, "thinking").points]
     assert "没处放的硬规则" not in result.path.read_text(encoding="utf-8")
     rules = _section(result.path.read_text(encoding="utf-8"), "第 0 层　硬规则")
     assert "- 我不在周日做作业（你自己写的）\n- 不熬夜（你自己写的）\n" in rules
@@ -146,13 +146,16 @@ def test_F18_39_timeline_has_early_years_first(vault: Path) -> None:
 # ---------- F18-40 短处太多时提示 ----------
 
 
-def test_F18_40_lopsided_only_warns(vault: Path, model: FakeModel) -> None:
-    text = _run(vault).path.read_text(encoding="utf-8")
-    assert "短处写得比长处多" not in text
-    model.lopsided = True
-    result = _run(vault, now=NOW + dt.timedelta(hours=1))
-    assert result.profile.lopsided and result.profile.tones == (2, 4)
-    text = result.path.read_text(encoding="utf-8")
+def test_F18_40_lopsided_only_warns(vault: Path) -> None:
+    result = _run(vault)
+    assert "短处写得比长处多" not in result.path.read_text(encoding="utf-8")
+    profile = result.profile
+    evidence = sub(result, "rules").points[0].evidence
+    sub(result, "emotions").points += [
+        synth_mod.Point(f"短处{i}", "中", evidence, tone="短处") for i in range(4)
+    ]
+    assert profile.lopsided and profile.tones == (2, 4)
+    text = document_mod.render_body(profile, [], links={}, span="", chats=3)
     assert "> 这一版短处写得比长处多（长处 2 条、短处 4 条）" in text
     assert "短处0" in text  # 只提示，不删
 

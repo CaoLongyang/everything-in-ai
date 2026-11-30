@@ -120,6 +120,25 @@ def test_F18_48_ask_and_chat_use_gaps_once(vault: Path, model: FakeModel) -> Non
     assert all(g.asked for g in gaps_mod.all_gaps(vault))
 
 
+# ---------- F18-50 人格每条至少 2 个对话 ----------
+
+
+def test_F18_50_persona_needs_two_conversations(vault: Path) -> None:
+    result = _run(vault)
+    text = result.path.read_text(encoding="utf-8")
+    assert "只有一个对话的推断" not in text and "只有一个对话的猜测" not in text
+    persona = [
+        p
+        for c in result.profile.chapters
+        if c.part == "persona"
+        for s in c.subsections
+        for p in s.points
+    ]
+    assert persona and all(p.chats >= 2 for p in persona)
+    about = [p for p in sub(result, "about").points if p.chats == 1]
+    assert about  # 记忆里一个对话的事实照写
+
+
 # ---------- F18-49 不想聊的不存、不问为什么 ----------
 
 
