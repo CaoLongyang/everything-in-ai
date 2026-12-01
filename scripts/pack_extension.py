@@ -1,4 +1,4 @@
-"""把 extension/ 打成上架 Chrome 应用商店用的 zip（docs/specs/onboarding.md 第 5 节）。
+"""把 extension/ 打成上架 Edge 加载项商店（也能用于 Chrome 应用商店）的 zip（docs/specs/onboarding.md 第 5 节）。
 
 用法：
     .venv\\Scripts\\python scripts\\pack_extension.py [--out build]
@@ -7,6 +7,7 @@
 - 商店要求有图标：这里现画 16 / 48 / 128 像素的 PNG（橙色方块加一个白色对话框），
   写进 zip 里的 icons/ 和 manifest.json 的 icons，不改 extension/ 本身
   （extension/ 是 ai-chat-sync 的源头，改了要同步过去）。
+- 另外画一张 300×300 的商店图标 `store-logo-300.png`（Edge 商店页要），和 zip 放在一起。
 - 打完打印 zip 的路径和里面的文件，上架时在开发者后台上传这个 zip。
 """
 
@@ -25,6 +26,7 @@ LEAVE_OUT = {"test", "package.json", "CLAUDE.md", "node_modules"}
 ORANGE = (0xFF, 0x4F, 0x00)
 WHITE = (0xFF, 0xFF, 0xFF)
 SIZES = (16, 48, 128)
+STORE_LOGO = 300  # Edge 商店页的图标
 
 
 def _png(size: int) -> bytes:
@@ -73,6 +75,7 @@ def pack(out_dir: Path, source: Path = EXTENSION) -> Path:
         archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
         for size in SIZES:
             archive.writestr(f"icons/icon{size}.png", _png(size))
+    (out_dir / "store-logo-300.png").write_bytes(_png(STORE_LOGO))
     return target
 
 
@@ -82,6 +85,7 @@ def main() -> None:
     args = parser.parse_args()
     target = pack(Path(args.out))
     print(f"已打包  {target}")
+    print(f"商店图标  {target.parent / 'store-logo-300.png'}")
     with zipfile.ZipFile(target) as archive:
         for name in archive.namelist():
             print(f"  {name}")

@@ -52,6 +52,6 @@
 | `src/eia/` | 代码 |
 | `tests/` | 测试 |
 | `scripts/` | `check.py` 全套检查、`playground.py`（等于 `eia app`，开发时用）、`pack_extension.py` 打包上架用的插件 |
-| `docs/store/` | 插件上架 Chrome 应用商店的材料：商店介绍、权限理由、隐私说明 |
+| `docs/store/` | 插件上架的材料（先上 Edge 加载项商店，Chrome 通用）：步骤、商店介绍、给审核的说明、权限理由、隐私说明 |
 | `reports/` | 检查脚本生成的报告（自动生成，不用看） |
 | `exports/` | 你的真实对话导出（私人数据，不提交到 GitHub） |

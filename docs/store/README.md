@@ -1,17 +1,31 @@
-# 插件上架 Chrome 应用商店：要准备的东西
+# 插件上架 Edge 加载项商店：要准备的东西
 
-规格：`docs/specs/onboarding.md` 第 5 节。eia 这边的材料都在这个文件夹里；**注册账号、提交审核由作者本人做**。
+规格：`docs/specs/onboarding.md` 第 5 节。2026-12-01 作者决定**先上架 Edge**（开发者账号免费）；同一个 zip 以后也能传到 Chrome 应用商店（要 5 美元）。
+eia 这边的材料都在这个文件夹里；**注册账号、提交审核由作者本人做**。
 
 ## 作者要做的
 
-1. 打包：`.venv\Scripts\python scripts\pack_extension.py`，得到 `build/ai-chat-sync-<版本>.zip`（自带图标，不改 `extension/`）。
-2. 注册 [Chrome 网上应用店开发者](https://chrome.google.com/webstore/devconsole)：一次性 5 美元，要验证邮箱。
-3. 「新建内容」→ 上传 zip → 按下面几节填：商店介绍、截图、隐私、权限理由。
-4. 隐私政策网址填：`https://github.com/CaoLongyang/everything-in-ai/blob/main/docs/store/privacy.md`
-5. 提交审核（一般几天到几周）。被拒的话把理由贴给 AI 助手；实在过不了就继续用「开发者模式 → 加载已解压的扩展程序」，README 里写着。
-6. 上架以后把商店链接告诉 AI 助手，写进 README 和网页「开始使用」第 7 步。
+1. 打包：`.venv\Scripts\python scripts\pack_extension.py`，得到 `build/ai-chat-sync-<版本>.zip`（自带图标，不改 `extension/`）和 `build/store-logo-300.png`（商店页的图标）。
+2. 注册 [Microsoft 合作伙伴中心](https://partner.microsoft.com/dashboard/microsoftedge/overview) 的 Edge 开发者账号：用微软账号登录，填开发者名称和联系邮箱，免费。
+3. 「Create new extension」→ 上传 zip。
+4. **Availability（可见性）**：选 Public（所有人能搜到）；地区选全部。
+5. **Properties（属性）**：
+   - 类别：Productivity（工作效率）
+   - Privacy policy（隐私政策）：选「需要」，网址填 `https://github.com/CaoLongyang/everything-in-ai/blob/main/docs/store/privacy.md`
+   - 网站：`https://github.com/CaoLongyang/ai-chat-sync`；支持联系方式：GitHub 的 issues 页
+   - Mature content：否
+6. **Store listings（商店页）**：语言先加「中文（简体）」和「English」，每种语言填下面「商店介绍」那一节的文字；
+   商店图标上传 `store-logo-300.png`；截图见下面。
+7. **Submit（提交）**：「Notes for certification（给审核的说明）」把下面那一节原样贴进去。
+8. 等审核（一般几个工作日）。被拒的话把理由贴给 AI 助手；实在过不了就继续用「开发者模式 → 加载解压缩的扩展」，README 里写着。
+9. 上架以后把商店链接告诉 AI 助手，写进 README 和网页「开始使用」第 7 步。
 
-截图（至少 1 张，1280×800 或 640×400）：插件弹窗的「设置」页和「现在同步」之后的结果页各一张。用一个**没有真实对话**的测试账号截，或者截完把标题打码。
+截图（至少 1 张，1280×800 或 640×400，最多 6 张）：插件弹窗的「设置」页和「现在同步」之后的结果页各一张。
+用一个**没有真实对话**的测试账号截，或者截完把标题打码。
+
+## 给审核的说明（Notes for certification，原样贴）
+
+> This extension saves the user's own ChatGPT, Claude and Gemini conversations to the user's computer. To test: sign in to any of chatgpt.com, claude.ai or gemini.google.com with your own account, open the extension popup, keep the default "Files" mode under Settings and click "Sync now". Updated conversations appear as Markdown files in Downloads/ai-chat-sync/. The optional "eia" mode sends them to an app on 127.0.0.1 only. No data is sent to the developer or any third party. No remote code is loaded. Source: https://github.com/CaoLongyang/ai-chat-sync
 
 ## 商店介绍
 
@@ -46,13 +60,13 @@
 
 **类别**：工作效率（Productivity）　**语言**：中文（简体）、English
 
-## 单一用途（Single purpose）
+## 单一用途（Chrome 商店要填；Edge 不用）
 
 把用户自己在 ChatGPT、Claude、Gemini 上的对话保存到用户自己的电脑上。
 
 Save the user's own ChatGPT, Claude and Gemini conversations to the user's own computer.
 
-## 每个权限为什么要（审核会问）
+## 每个权限为什么要（审核问到时用；Chrome 商店要逐条填）
 
 | 权限 | 理由（填进后台，英文） |
 |---|---|
@@ -66,7 +80,7 @@ Save the user's own ChatGPT, Claude and Gemini conversations to the user's own c
 
 **远程代码**：没有。所有代码都在包里，不从网上加载脚本。（Remote code: No.）
 
-## 隐私问卷（Data usage）
+## 隐私问卷（Chrome 商店的 Data usage；Edge 只要隐私政策网址）
 
 - 收集哪些用户数据：**都不收集**。插件读取的对话内容只写进用户自己的电脑（「下载」文件夹或 127.0.0.1 上的 eia），开发者收不到任何东西。
 - 勾选三条承诺：不出售给第三方；不用于和单一用途无关的事；不用于判断信用、放贷。

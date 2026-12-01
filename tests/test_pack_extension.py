@@ -26,3 +26,5 @@ def test_pack_extension(tmp_path: Path) -> None:
     assert manifest["icons"]["128"] == "icons/icon128.png"
     assert icon.startswith(b"\x89PNG") and icon[16:24] == (128).to_bytes(4, "big") * 2
     assert (ROOT / "extension" / "manifest.json").read_bytes() == before
+    logo = (tmp_path / "store-logo-300.png").read_bytes()
+    assert logo[16:24] == (300).to_bytes(4, "big") * 2  # Edge 商店页的 300×300 图标
