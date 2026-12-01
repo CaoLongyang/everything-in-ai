@@ -107,13 +107,13 @@ label.check { display: inline-flex; gap: 6px; align-items: center; color: var(--
 .dash-row .num { font-family: var(--mono); color: var(--ink2); text-align: right; font-size: 12.5px; }
 .dash-row .lbl { color: var(--muted); font-size: 12.5px; }
 .dash-row svg { width: 100%; height: 22px; display: block; overflow: visible; }
-.dash .bar { fill: var(--accent); }
-.dash .bar.off { fill: var(--faint); }
-.dash .track { fill: var(--soft); }
-.dash .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.dash .area { fill: var(--accent); opacity: .12; }
-.dash .hit { fill: transparent; }
-.dash .hit:hover { fill: var(--ink); opacity: .06; }
+.dash .dz-bar { fill: var(--accent); }
+.dash .dz-off { fill: var(--faint); }
+.dash .dz-track { fill: var(--soft); }
+.dash .dz-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.dash .dz-area { fill: var(--accent); opacity: .12; }
+.dash .dz-hit { fill: transparent; }
+.dash .dz-hit:hover { fill: var(--ink); opacity: .06; }
 .dash .legend { display: flex; gap: 14px; color: var(--muted); font-size: 12.5px; margin: 2px 0 6px; }
 .dash .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
 .dash ul { margin: 4px 0; padding-left: 1.2em; font-size: 14px; }
@@ -893,6 +893,7 @@ function store(key, value) { try { if (value === undefined) return localStorage.
 function recent() { try { return JSON.parse(store("eia.recent") || "[]"); } catch { return []; } }
 
 async function api(action, params = {}) {
+  if (window.EIA_DEMO) return window.EIA_DEMO.call(action, params);  // 网上的演示：数据是虚构的，见 scripts/build_demo.py
   const res = await fetch("/api", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Playground-Token": TOKEN },
@@ -1964,10 +1965,10 @@ async function loadDashboard() {
     const ch = dashChange(x.change);
     const tip = x.hidden ? `${x.direction}：不看这类`
       : `${x.direction}：权重 ${x.value.toFixed(2)}，7 天${ch || "没变"}，这 4 周主动动作 ${r.active[x.direction] || 0} 次`;
-    const bar = pct ? `<rect class="bar" x="0" y="6" width="${pct.toFixed(2)}" height="10" rx="2"></rect>` : "";
+    const bar = pct ? `<rect class="dz-bar" x="0" y="6" width="${pct.toFixed(2)}" height="10" rx="2"></rect>` : "";
     return `<div class="dash-row"><span>${esc(x.direction)}</span>
       <svg viewBox="0 0 100 22" preserveAspectRatio="none"><title>${esc(tip)}</title>
-      <rect class="track" x="0" y="6" width="100" height="10" rx="2"></rect>${bar}</svg>
+      <rect class="dz-track" x="0" y="6" width="100" height="10" rx="2"></rect>${bar}</svg>
       <span class="num">${x.hidden ? "不看" : x.value.toFixed(2) + ch}</span></div>`;
   }).join("") + (r.untouched ? `<p class="hint">其余 ${r.untouched} 个方向还没动过。</p>` : "");
 
@@ -1976,18 +1977,18 @@ async function loadDashboard() {
     const pts = t.weeks.map((v, i) => [((i + 0.5) / n) * 100, 20 - (v / top) * 17]);
     const line = pts.map((p) => p.map((v) => v.toFixed(2)).join(",")).join(" ");
     const last = pts[pts.length - 1];
-    const hits = t.weeks.map((v, i) => `<rect class="hit" x="${(i / n) * 100}" y="0" width="${100 / n}" height="22"><title>${esc(r.weeks[i])} 那周：${v} 次</title></rect>`).join("");
+    const hits = t.weeks.map((v, i) => `<rect class="dz-hit" x="${(i / n) * 100}" y="0" width="${100 / n}" height="22"><title>${esc(r.weeks[i])} 那周：${v} 次</title></rect>`).join("");
     return `<div class="dash-row trend"><span>${esc(t.direction)}</span>
-      <svg viewBox="0 0 100 22" preserveAspectRatio="none"><polygon class="area" points="${pts[0][0]},20 ${line} ${last[0]},20"></polygon>
-      <polyline class="line" points="${line}" vector-effect="non-scaling-stroke"></polyline>${hits}</svg>
+      <svg viewBox="0 0 100 22" preserveAspectRatio="none"><polygon class="dz-area" points="${pts[0][0]},20 ${line} ${last[0]},20"></polygon>
+      <polyline class="dz-line" points="${line}" vector-effect="non-scaling-stroke"></polyline>${hits}</svg>
       <span class="lbl">${esc(t.label)}</span></div>`;
   }).join("");
 
   const rmax = Math.max(1, ...r.rated.map((x) => x.useful + x.useless));
   const rated = r.rated.map((x) => {
     const u = (x.useful / rmax) * 100, b = (x.useless / rmax) * 100;
-    const good = u ? `<rect class="bar" x="0" y="6" width="${u.toFixed(2)}" height="10" rx="2"></rect>` : "";
-    const bad = b ? `<rect class="bar off" x="${(u ? u + 0.6 : 0).toFixed(2)}" y="6" width="${b.toFixed(2)}" height="10" rx="2"></rect>` : "";
+    const good = u ? `<rect class="dz-bar" x="0" y="6" width="${u.toFixed(2)}" height="10" rx="2"></rect>` : "";
+    const bad = b ? `<rect class="dz-bar dz-off" x="${(u ? u + 0.6 : 0).toFixed(2)}" y="6" width="${b.toFixed(2)}" height="10" rx="2"></rect>` : "";
     return `<div class="dash-row"><span>${esc(x.interest)}</span>
       <svg viewBox="0 0 100 22" preserveAspectRatio="none"><title>${esc(x.interest)}：有用 ${x.useful}，没用 ${x.useless}</title>${good}${bad}</svg>
       <span class="num">${Math.round(x.rate * 100)}%</span></div>`;
@@ -2211,6 +2212,7 @@ async function setupImport() {
   const upload = async (file) => {
     if (!file) return;
     setupSay(`正在导入 ${file.name}（${(file.size / 1e6).toFixed(1)} MB）……`);
+    if (window.EIA_DEMO) return setupSay(window.EIA_DEMO.readonly, false);
     const url = `/upload?name=${encodeURIComponent(file.name)}&vault=${encodeURIComponent($("#vault").value.trim())}`;
     try {
       const res = await fetch(url, { method: "POST", headers: { "X-Playground-Token": TOKEN }, body: file });

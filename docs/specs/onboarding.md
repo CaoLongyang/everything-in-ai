@@ -96,6 +96,8 @@ curl -LsSf https://raw.githubusercontent.com/CaoLongyang/everything-in-ai/main/i
 
 ### 网上的演示（第 8 节第 7 条）
 
+2026-12-01 作者改主意：**要做**，让没装的人先看到有什么用。`scripts/build_demo.py` 生成 `docs/demo/index.html`，放到 GitHub Pages；作者看过再打开 Pages。
+
 想先看看是什么样再装的人：GitHub Pages 上放一个**只有虚构数据**的只读演示（同一个网页，假的对话、新闻、画像），
 点任何「配置」「导入」都提示「装好以后在你自己电脑上做」。不放任何真实数据；配置不了，因为网上的页面碰不到你电脑上的文件。
 
