@@ -331,11 +331,11 @@ def calibrate(
         float(np.percentile(scores, 99)) if len(scores) else 0.0,
         bands,
         rated=len(rated),
-        suggested=_suggest(root, client, interests, rated),
+        suggested=suggest_threshold(root, client, interests, rated),
     )
 
 
-def _suggest(
+def suggest_threshold(
     root: Path, client: llm.Client, interests: list[Interest], rated: list[Feedback]
 ) -> float | None:
     """评价 ≥ 30 条时：让高于门槛的那些里「没用」不超过三成的最低分数（只建议，不改配置）。"""

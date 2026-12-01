@@ -286,18 +286,25 @@ def _own_messages(root: Path, since: dt.datetime, until: dt.datetime) -> list[tu
 # ---------- 汇总 ----------
 
 
-def report(
+@dataclass
+class Gathered:
+    signals: list[Signal]  # 到 now 为止，按时间排
+    events: list[Event]  # 动作记录 + 剪藏、问了 AI（含 now 以后的，重放时自己截）
+    headlines: list[Ranked]
+    interests: list[Interest]
+
+
+def gather(
     root: Path,
     *,
-    now: dt.datetime | None = None,
+    now: dt.datetime,
     client: llm.Client | None = None,
     save: bool = False,
-) -> Report:
+) -> Gathered:
+    """所有看新闻的信号：动作记录、剪藏、问了 AI、为你挑的评价。画像和兴趣看板共用。"""
     from eia.db import database
     from eia.interests.layers import digest_interests
 
-    now = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
-    tz = load_config(root).timezone
     with database(root):
         pass  # 先可写地打开一次：表结构要升级时在这里升，后面只读打开向量缓存才不会报错
     headlines = rank.load_headlines(root)
@@ -309,7 +316,20 @@ def report(
     derived = derived_events(root, events, headlines, interests, client=client, save=save)
     events = sorted([*events, *derived], key=lambda e: e.time)
     signals = [s for s in _signals(root, events, headlines, interests) if s.time <= now]
-    start = rank.starts(interests)
+    return Gathered(signals, events, headlines, interests)
+
+
+def report(
+    root: Path,
+    *,
+    now: dt.datetime | None = None,
+    client: llm.Client | None = None,
+    save: bool = False,
+) -> Report:
+    now = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
+    tz = load_config(root).timezone
+    found = gather(root, now=now, client=client, save=save)
+    signals, events, start = found.signals, found.events, rank.starts(found.interests)
     result = Report(signals=signals)
     result.stats = _recent(signals, events, start, now)
     since = now - dt.timedelta(days=RECENT_DAYS)

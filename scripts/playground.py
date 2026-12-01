@@ -268,6 +268,22 @@ def action_headlines_list(params: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def action_dashboard(params: dict[str, Any]) -> dict[str, Any]:
+    """兴趣看板的数据（docs/specs/dashboard.md）：和 notes/兴趣看板.md 同一份，试用台画成图。"""
+    from eia.headlines import dashboard
+
+    return dashboard.as_json(dashboard.build(Path(_vault(params))))
+
+
+def action_dashboard_write(params: dict[str, Any]) -> dict[str, Any]:
+    """「写进 Obsidian」：更新 notes/兴趣看板.md。"""
+    from dataclasses import asdict
+
+    from eia.headlines import dashboard
+
+    return asdict(dashboard.write_dashboard(Path(_vault(params))))
+
+
 def action_headlines_brief(params: dict[str, Any]) -> dict[str, Any]:
     """「现在写」：给今天的一条（或全部）写三句话。
 

@@ -97,6 +97,27 @@ label.check { display: inline-flex; gap: 6px; align-items: center; color: var(--
 .sec-head span { color: var(--muted); font-size: 13.5px; }
 .sec-head .more { margin-left: auto; font-size: 13.5px; }
 .block { margin-bottom: 40px; }
+.dash-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin: 10px 0 22px; }
+.dash-tiles div { border: 1px solid var(--line); background: var(--panel); border-radius: 4px; padding: 10px 12px; }
+.dash-tiles b { display: block; font: 700 24px/1.2 var(--serif); }
+.dash-tiles span { color: var(--muted); font-size: 13px; }
+.dash h4 { margin: 18px 0 6px; font-size: 14px; }
+.dash-row { display: grid; grid-template-columns: 6.5em 1fr 4.5em; gap: 10px; align-items: center; font-size: 13.5px; padding: 3px 0; }
+.dash-row.trend { grid-template-columns: 6.5em 1fr 9em; }
+.dash-row .num { font-family: var(--mono); color: var(--ink2); text-align: right; font-size: 12.5px; }
+.dash-row .lbl { color: var(--muted); font-size: 12.5px; }
+.dash-row svg { width: 100%; height: 22px; display: block; overflow: visible; }
+.dash .bar { fill: var(--accent); }
+.dash .bar.off { fill: var(--faint); }
+.dash .track { fill: var(--soft); }
+.dash .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.dash .area { fill: var(--accent); opacity: .12; }
+.dash .hit { fill: transparent; }
+.dash .hit:hover { fill: var(--ink); opacity: .06; }
+.dash .legend { display: flex; gap: 14px; color: var(--muted); font-size: 12.5px; margin: 2px 0 6px; }
+.dash .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.dash ul { margin: 4px 0; padding-left: 1.2em; font-size: 14px; }
+.dash .axis { color: var(--faint); font: 11.5px var(--mono); display: flex; justify-content: space-between; margin-left: calc(6.5em + 10px); margin-right: calc(9em + 10px); }
 
 /* 今天：大事 */
 .hl { display: grid; grid-template-columns: 44px 1fr; gap: 0 4px; padding: 14px 0; border-bottom: 1px solid var(--line2); }
@@ -507,6 +528,10 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
           </div>
         </div>
       </div>
+    </div>
+    <div class="block dash" id="dashBlock">
+      <div class="sec-head"><h3>兴趣看板</h3><span>本机统计，没有用 AI；和 notes 里的「兴趣看板」是同一份数据</span><button class="link more" id="dashWrite">写进 Obsidian</button></div>
+      <div id="dashView"><div class="empty">加载中……</div></div>
     </div>
   </section>
 
@@ -1892,6 +1917,89 @@ document.querySelectorAll("[data-run]").forEach((b) => b.addEventListener("click
   run(b.dataset.run, b);
 }));
 // ---------- 导航：今天 · 我 · 找 · 管理 ----------
+// ---------- 兴趣看板（docs/specs/dashboard.md） ----------
+let dashLoaded = false;
+function dashChange(x) {
+  if (Math.abs(x) < 0.005) return "";
+  return x > 0 ? ` ↑${x.toFixed(2)}` : ` ↓${(-x).toFixed(2)}`;
+}
+async function loadDashboard() {
+  dashLoaded = true;
+  const box = $("#dashView");
+  const r = await api("dashboard");
+  if (r.error) { box.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  const none = (s) => `<div class="empty">${s}</div>`;
+  const w = r.week;
+  const tiles = [
+    [w.seen, "看到的大事"], [w.opened, "点开"], [Math.round(w.read_seconds / 60), "读了（分钟）"],
+    [w.clips, "剪藏"], [w.asked, "问了 AI"], [`${w.useful}/${w.rated}`, "评价有用"],
+  ].map(([n, k]) => `<div><b>${esc(String(n))}</b><span>${k}</span></div>`).join("");
+
+  const max = Math.max(2, ...r.weights.map((x) => x.value));
+  const weights = r.weights.map((x) => {
+    const pct = x.hidden ? 0 : (x.value / max) * 100;
+    const ch = dashChange(x.change);
+    const tip = x.hidden ? `${x.direction}：不看这类`
+      : `${x.direction}：权重 ${x.value.toFixed(2)}，7 天${ch || "没变"}，这 4 周主动动作 ${r.active[x.direction] || 0} 次`;
+    const bar = pct ? `<rect class="bar" x="0" y="6" width="${pct.toFixed(2)}" height="10" rx="2"></rect>` : "";
+    return `<div class="dash-row"><span>${esc(x.direction)}</span>
+      <svg viewBox="0 0 100 22" preserveAspectRatio="none"><title>${esc(tip)}</title>
+      <rect class="track" x="0" y="6" width="100" height="10" rx="2"></rect>${bar}</svg>
+      <span class="num">${x.hidden ? "不看" : x.value.toFixed(2) + ch}</span></div>`;
+  }).join("") + (r.untouched ? `<p class="hint">其余 ${r.untouched} 个方向还没动过。</p>` : "");
+
+  const trends = r.trends.map((t) => {
+    const top = Math.max(...t.weeks, 1), n = t.weeks.length;
+    const pts = t.weeks.map((v, i) => [((i + 0.5) / n) * 100, 20 - (v / top) * 17]);
+    const line = pts.map((p) => p.map((v) => v.toFixed(2)).join(",")).join(" ");
+    const last = pts[pts.length - 1];
+    const hits = t.weeks.map((v, i) => `<rect class="hit" x="${(i / n) * 100}" y="0" width="${100 / n}" height="22"><title>${esc(r.weeks[i])} 那周：${v} 次</title></rect>`).join("");
+    return `<div class="dash-row trend"><span>${esc(t.direction)}</span>
+      <svg viewBox="0 0 100 22" preserveAspectRatio="none"><polygon class="area" points="${pts[0][0]},20 ${line} ${last[0]},20"></polygon>
+      <polyline class="line" points="${line}" vector-effect="non-scaling-stroke"></polyline>${hits}</svg>
+      <span class="lbl">${esc(t.label)}</span></div>`;
+  }).join("");
+
+  const rmax = Math.max(1, ...r.rated.map((x) => x.useful + x.useless));
+  const rated = r.rated.map((x) => {
+    const u = (x.useful / rmax) * 100, b = (x.useless / rmax) * 100;
+    const good = u ? `<rect class="bar" x="0" y="6" width="${u.toFixed(2)}" height="10" rx="2"></rect>` : "";
+    const bad = b ? `<rect class="bar off" x="${(u ? u + 0.6 : 0).toFixed(2)}" y="6" width="${b.toFixed(2)}" height="10" rx="2"></rect>` : "";
+    return `<div class="dash-row"><span>${esc(x.interest)}</span>
+      <svg viewBox="0 0 100 22" preserveAspectRatio="none"><title>${esc(x.interest)}：有用 ${x.useful}，没用 ${x.useless}</title>${good}${bad}</svg>
+      <span class="num">${Math.round(x.rate * 100)}%</span></div>`;
+  }).join("");
+  const now = r.min_score != null ? `（现在 ${r.min_score.toFixed(2)}）` : "";
+  const threshold = r.rated_total < 30 ? `共 ${r.rated_total} 条评价，满 30 条以后给建议门槛${now}。`
+    : r.suggested == null ? `共 ${r.rated_total} 条评价，这次算不出建议门槛${now}。`
+    : `共 ${r.rated_total} 条评价，建议门槛 ${r.suggested.toFixed(2)}${now}。`;
+
+  const daily = r.daily.map((d) => `<li>${esc(d.day.slice(5))} ` + d.items.map((i) => {
+    const notes = [i.direction, i.reason === "推荐" ? "" : i.reason, i.opened ? "点开了" : "没点开"].filter(Boolean);
+    return `${esc(i.title)}<span class="hint" style="margin:0">（${notes.map(esc).join(" · ")}）</span>`;
+  }).join("、") + "</li>").join("");
+  const quote = (names) => names.map((n) => `「${esc(n)}」`).join("、");
+  const changes = r.changes.map((c) => {
+    const what = c.first ? `第一次保存，${c.added.length} 个话题`
+      : [c.added.length ? "加了" + quote(c.added) : "", c.removed.length ? "去掉了" + quote(c.removed) : ""].filter(Boolean).join("，");
+    return `<li>${esc(c.saved)} ${esc(c.source)}：${what}</li>`;
+  }).join("");
+
+  box.innerHTML = `<div class="dash-tiles">${tiles}</div>
+    <h4>兴趣分布</h4>${weights || none("还没有兴趣方向。")}
+    <h4>最近 12 周</h4>${r.trends.length ? `<div class="axis"><span>${esc(r.weeks[0])}</span><span>现在</span></div>${trends}<p class="hint">每周的主动动作：点开、多看、有用、复制、剪藏、问了 AI。每行按自己最多的那周缩放，鼠标放上去看次数。</p>` : none("最近 12 周还没有主动动作。")}
+    <h4>评价</h4>${r.rated.length ? `<div class="legend"><span><i style="background:var(--accent)"></i>有用</span><span><i style="background:var(--faint)"></i>没用</span></div>${rated}<p class="hint">${threshold}</p>` : none("还没有评价。")}
+    <h4>每天挑的（最近 7 天）</h4>${daily ? `<ul>${daily}</ul>` : none("还没有每天挑的。")}
+    <h4>兴趣清单的变化</h4>${changes ? `<ul>${changes}</ul>` : none("还没有保存过兴趣清单。")}
+    <h4>说的和看的对不上</h4>${r.gaps.length ? `<ul>${r.gaps.map((g) => `<li>${esc(g)}</li>`).join("")}</ul>` : none("还没有发现对不上的地方。")}
+    <p class="hint">更新于 ${esc(r.updated)}</p>`;
+}
+document.addEventListener("click", async (e) => {
+  if (e.target.id !== "dashWrite") return;
+  const r = await api("dashboard_write");
+  e.target.textContent = r.error ? "没写成：" + r.error : r.skipped ? "跳过：" + r.skipped : `已${r.created ? "新建" : "更新"} ${r.path}`;
+});
+
 const loaded = {};
 function showTab(tab, sub = "") {
   if (!document.getElementById("tab-" + tab)) tab = "home";
@@ -1900,6 +2008,7 @@ function showTab(tab, sub = "") {
   document.body.classList.toggle("on-me", tab === "me");
   if (location.hash.slice(1) !== tab) history.replaceState(null, "", "#" + tab);
   if (tab === "me" && !profilesLoaded) loadProfiles();
+  if (tab === "me" && !dashLoaded) loadDashboard();
   if (tab === "find" || tab === "manage") showSub(tab, sub || store("eia." + tab));
   window.scrollTo({ top: 0 });
 }

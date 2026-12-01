@@ -45,7 +45,7 @@ def _headlines(root: Path) -> str:
     )
     if result.feeds and working == 0:
         raise JobFailed(f"所有新闻源都连不上（{summary}）")
-    return summary + _digest(root) + _liked(root) + _brief(root)
+    return summary + _digest(root) + _liked(root) + _brief(root) + _dashboard(root)
 
 
 def _brief(root: Path, now: dt.datetime | None = None) -> str:
@@ -82,6 +82,17 @@ def _liked(root: Path, now: dt.datetime | None = None) -> str:
     if result.skipped:
         return f"；我在意的新闻跳过：{result.skipped}"
     return f"；我在意的新闻 {result.count} 条" if result.path else ""
+
+
+def _dashboard(root: Path, now: dt.datetime | None = None) -> str:
+    """顺便更新兴趣看板（docs/specs/dashboard.md 第 4 节）。失败只记一句，不算这次运行失败。"""
+    from eia.headlines.dashboard import write_dashboard
+
+    try:
+        result = write_dashboard(root, now=now)
+    except Exception as exc:  # 只是汇总，失败不影响雷达和兴趣过滤的结果
+        return f"；兴趣看板没更新：{_reason(exc)}"
+    return f"；兴趣看板跳过：{result.skipped}" if result.skipped else ""
 
 
 def _digest(root: Path) -> str:

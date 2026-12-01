@@ -1036,6 +1036,23 @@ def db_rebuild(vault: Path, yes: bool) -> None:
     _db_report(db_ops.rebuild(vault))
 
 
+@main.command(name="dashboard")
+@click.option("--vault", type=_DIR, default=".", help="vault 所在目录，默认当前目录。")
+def dashboard(vault: Path) -> None:
+    """更新兴趣看板 notes/兴趣看板.md：兴趣分布、每天挑的、评价、变化（本机算，不用 AI）。"""
+    from eia.headlines.dashboard import write_dashboard
+
+    try:
+        load_config(vault)
+        result = write_dashboard(vault)
+    except VaultError as exc:
+        raise click.ClickException(str(exc)) from exc
+    if result.skipped:
+        click.echo(f"跳过  {result.skipped}")
+    else:
+        click.echo(f"{'新建' if result.created else '更新'}  {result.path}")
+
+
 @main.command(name="search")
 @click.argument("query")
 @click.option("--vault", type=_DIR, default=".", help="vault 所在目录，默认当前目录。")
