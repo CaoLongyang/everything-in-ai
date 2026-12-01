@@ -129,6 +129,26 @@ def profile_topics(root: Path) -> list[tuple[Interest, bool | None]]:
     return found
 
 
+def interest_points(root: Path) -> list[str]:
+    """最新画像「兴趣」一章的每个要点，前面带小节名（headline-radar.delta-brief.md 第 3 节）。"""
+    from eia.profile.document import latest_profile
+
+    path = latest_profile(root)
+    if path is None:
+        return []
+    found: list[str] = []
+    title = ""
+    for line in _interest_chapter(path).splitlines():
+        if line.startswith("### "):
+            title = line[4:].strip()
+            continue
+        match = _POINT.match(line.strip())
+        if match:
+            text = _FOOTNOTE.sub("", match.group(1)).strip()
+            found.append(f"{title}：{text}" if title else text)
+    return found
+
+
 def _profile_topic(title: str, points: list[str], use: str) -> tuple[Interest, bool | None]:
     if not use:
         return Interest(title, "；".join(points)[:DESCRIPTION_CHARS], direction=OTHER), None

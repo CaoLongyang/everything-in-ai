@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from eia import llm
+from eia.headlines.brief import parse_brief
 from eia.interests.config import DIRECTIONS, OTHER, Interest, InterestsError
 from eia.schema.io import FrontmatterError, atomic_write, read_document
 from eia.schema.model import EntryType
@@ -50,6 +51,7 @@ FALLBACKS = ("时事", "国际")
 ON, OFF = 1.0, 0.5  # 起点：在用的方向、其他方向
 OPEN, LIKE, DISLIKE, HIDE, RESTORE = "open", "like", "dislike", "hide", "restore"
 READ, SKIP, SHARE = "read", "skip", "share"
+SPLIT = "split"  # 「这不是同一件事」：只是记一笔，不改权重
 CLIP, ASKED = "clip", "asked"  # 程序从剪藏和对话里现算，不写进记录
 STEPS = {
     OPEN: 0.05,
@@ -60,8 +62,9 @@ STEPS = {
     SHARE: 0.15,
     CLIP: 0.2,
     ASKED: 0.2,
+    SPLIT: 0.0,
 }
-ACTIONS = (OPEN, LIKE, DISLIKE, HIDE, RESTORE, READ, SKIP, SHARE)  # 能写进记录的
+ACTIONS = (OPEN, LIKE, DISLIKE, HIDE, RESTORE, READ, SKIP, SHARE, SPLIT)  # 能写进记录的
 ONCE = (READ, SKIP, SHARE)  # 同一条只算一次
 VOTES = (LIKE, DISLIKE)  # 同一条只算一票：再点同一个不算，改点另一个就换票
 ENGAGED = (OPEN, READ, LIKE, DISLIKE, SHARE)  # 做过这些的不算「划走」
@@ -131,6 +134,10 @@ class Ranked:
     score: float = 0.0
     explore: bool = False
     vote: str = ""  # 这条现在算的是多看还是少看，没点过为空
+    brief: dict[str, str] = field(default_factory=dict)  # 三句话（headline-radar.delta-brief.md）
+    briefed: str = ""  # 上次写三句话的时间
+    daily: str = ""  # 今天挑中的原因（推荐 / 换口味 / 新进展），没挑中为空
+    merged: bool = False  # 按标题并过别的报道，可以「这不是同一件事」
 
 
 @dataclass
@@ -149,6 +156,7 @@ class Ranking:
     weights: list[Weight]
     recent: list[tuple[Event, float, str]]  # 动作、改了多少、大事标题
     note: str = ""
+    daily: list[Ranked] = field(default_factory=list)  # 今天的几条，也还在各自的组里
 
 
 # ---------- 动作记录 ----------
@@ -385,12 +393,14 @@ def load_headlines(root: Path) -> list[Ranked]:
     found: list[Ranked] = []
     for path in sorted(folder.glob("*.md")) if folder.is_dir() else []:
         try:
-            meta = read_document(path).meta
+            document = read_document(path)
         except FrontmatterError:
             continue
+        meta = document.meta
         if meta.get("type") != EntryType.headline.value:
             continue
         sources = [s for s in meta.get("sources") or [] if isinstance(s, dict)]
+        brief = parse_brief(document.body)
         found.append(
             Ranked(
                 id=str(meta.get("id") or path.stem),
@@ -408,6 +418,9 @@ def load_headlines(root: Path) -> list[Ranked]:
                     }
                     for s in sources
                 ],
+                brief=brief.fields() if brief else {},
+                briefed=str(meta.get("briefed") or ""),
+                merged=bool(meta.get("merges")),
             )
         )
     return found
@@ -479,7 +492,37 @@ def rank(
     for group in groups.values():
         group.items = _ordered(group.items, by_score=True)
     listed = [g for g in groups.values() if g.items]  # weights 已经是排好的顺序
-    return Ranking(True, listed, explore, weights, recent)
+    from eia.headlines.brief import choose
+
+    daily = choose(
+        root,
+        headlines,
+        explore,
+        {w.direction for w in weights if w.hidden},
+        now=now,
+        tz=_timezone(root),
+        count=_daily_count(root),
+        save=save,
+    )
+    return Ranking(True, listed, explore, weights, recent, daily=daily)
+
+
+def _timezone(root: Path) -> dt.tzinfo | None:
+    from eia.schema.vault import VaultError, load_config
+
+    try:
+        return load_config(root).timezone
+    except VaultError:
+        return None
+
+
+def _daily_count(root: Path) -> int:
+    from eia.headlines.config import DAILY, HeadlinesConfigError, load_headlines_config
+
+    try:
+        return load_headlines_config(root).daily
+    except HeadlinesConfigError:
+        return DAILY
 
 
 def _ordered(items: Sequence[Ranked], *, by_score: bool) -> list[Ranked]:

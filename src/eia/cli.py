@@ -481,6 +481,37 @@ def headlines_liked(vault: Path, month: str | None) -> None:
         click.echo(f"{verb}  {result.path}（{result.count} 条）")
 
 
+@headlines_group.command(name="brief")
+@click.option("--vault", type=_DIR, default=".", help="vault 所在目录，默认当前目录。")
+@click.option(
+    "--yes",
+    is_flag=True,
+    help="确认把今天几条大事的标题、摘要和画像兴趣里最像的要点发给文本模型。不加只列出要发的内容。",
+)
+def headlines_brief(vault: Path, yes: bool) -> None:
+    """给今天挑中的几条大事写三句话：发生了什么、为什么重要、和你有什么关系。"""
+    from eia.headlines import brief as brief_mod
+
+    try:
+        load_config(vault)
+        plan = brief_mod.plan(vault)
+        if not plan.targets:
+            click.echo("今天挑中的都写过了，也没有新进展，不用发")
+            return
+        click.echo(f"要写 {len(plan.targets)} 条，会发给文本模型的内容：")
+        click.echo(plan.text)
+        if not yes:
+            click.echo("确认的话加上 --yes 再运行一次；不加就到此为止，什么都没有发出。")
+            return
+        result = brief_mod.run(vault, plan)
+    except (HeadlinesConfigError, VaultError, DatabaseError, llm.LLMError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    for rel in result.written:
+        click.echo(f"写好  {rel}")
+    for rel, why in result.skipped:
+        click.echo(f"跳过  {rel}：{why}")
+
+
 @main.group(name="interests")
 def interests_group() -> None:
     """兴趣清单：从对话生成草稿、确认、根据评价改进。"""

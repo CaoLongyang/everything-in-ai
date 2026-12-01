@@ -53,6 +53,9 @@ timezone:
 #   min_sources: 3                     # 至少几家独立来源在报才算大事
 #   window_hours: 36
 #   cluster: embed                     # embed（需要上面的 llm.embed）| lexical
+#   daily: 5                           # 每天挑几条放最上面，0 = 不挑
+#   brief: false                       # true = 定时任务顺便让 AI 给这几条写三句话
+#                                      # （会发标题、摘要和画像兴趣里最像的要点）
 #   interest_search:                   # 按兴趣清单自动搜 Google News（兴趣关键词会发给 Google）
 #     enabled: true
 #     lang: zh-CN                      # 中文关键词用的语言；英文关键词自动用英文搜

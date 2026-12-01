@@ -253,6 +253,7 @@ def action_headlines_list(params: dict[str, Any]) -> dict[str, Any]:
             for g in ranking.groups
         ],
         "explore": asdict(ranking.explore) if ranking.explore else None,
+        "daily": [asdict(h) for h in ranking.daily],
         "weights": [asdict(w) for w in ranking.weights],
         "recent": [
             {
@@ -265,6 +266,38 @@ def action_headlines_list(params: dict[str, Any]) -> dict[str, Any]:
             for e, delta, title in ranking.recent
         ],
     }
+
+
+def action_headlines_brief(params: dict[str, Any]) -> dict[str, Any]:
+    """「现在写」：给今天的一条（或全部）写三句话。
+
+    点按钮（页面先确认）就是同意发送（headline-radar.delta-brief.md 第 5 节）。
+    """
+    from eia.headlines import brief
+
+    root = Path(_vault(params))
+    key = str(params.get("key") or "")
+    plan = brief.plan(root, keys=[key] if key else [])
+    if not plan.targets:
+        return {"error": "这条已经写过了，也没有新进展"}
+    try:
+        result = brief.run(root, plan)
+    except llm.LLMError as exc:
+        return {"error": f"AI 没写成：{exc}"}
+    return {"written": result.written, "skipped": result.skipped}
+
+
+def action_headlines_split(params: dict[str, Any]) -> dict[str, Any]:
+    """「这不是同一件事」：把最后一次按标题并进来的报道拆成新的一条。"""
+    from eia.headlines import brief
+
+    try:
+        created = brief.split(
+            Path(_vault(params)), str(params.get("key") or ""), str(params.get("direction") or "")
+        )
+    except brief.BriefError as exc:
+        return {"error": str(exc)}
+    return {"created": created}
 
 
 def action_headlines_event(params: dict[str, Any]) -> dict[str, Any]:

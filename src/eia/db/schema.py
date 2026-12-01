@@ -6,7 +6,7 @@ import sqlite3
 from pathlib import Path
 
 DB_PATH = Path(".eia") / "eia.db"
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 
 class DatabaseError(Exception):
@@ -114,6 +114,15 @@ CREATE TABLE IF NOT EXISTS seen (
     day TEXT NOT NULL,
     direction TEXT NOT NULL,
     PRIMARY KEY (key, day)
+);
+""",
+    6: """
+CREATE TABLE IF NOT EXISTS daily (
+    day TEXT NOT NULL,              -- 本地日期：每天挑的那几条，当天固定
+    key TEXT NOT NULL,              -- 大事的 id
+    slot INTEGER NOT NULL,          -- 第几个
+    reason TEXT NOT NULL,           -- 推荐 / 换口味 / 新进展
+    PRIMARY KEY (day, key)
 );
 """,
 }

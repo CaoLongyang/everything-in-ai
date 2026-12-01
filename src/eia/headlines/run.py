@@ -21,7 +21,7 @@ from eia.headlines.config import (
 )
 from eia.headlines.feeds import FeedError, Item, download, fetch_feed
 from eia.headlines.store import load_items, load_vectors, merge_items, save_items, save_vectors
-from eia.headlines.writer import WriteResult, publishers, write_groups
+from eia.headlines.writer import Embed, WriteResult, publishers, write_groups
 from eia.schema.vault import load_config
 
 Fetcher = Callable[[str], bytes]
@@ -78,15 +78,27 @@ def run(
         save_items(root, items)
     recent = [item for item in items if item.published >= now - window]
 
+    embed: Embed | None = None
     if config.cluster == EMBED:
         assert client is not None
         vectors = item_vectors(root, client, recent, save=not dry_run)
         groups = cluster_by_vectors(recent, vectors, config.similarity)
+        embed = _title_embed(root, client, save=not dry_run)
     else:
         groups = cluster_by_words(recent, config.similarity)
     big = [group for group in groups if len(publishers(group)) >= config.min_sources]
-    written = write_groups(root, big, now=now, tz=tz, dry_run=dry_run)
+    written = write_groups(root, big, now=now, tz=tz, dry_run=dry_run, embed=embed)
     return RunResult(statuses, len(recent), len(groups), len(big), written)
+
+
+def _title_embed(root: Path, client: llm.Client, *, save: bool) -> Embed:
+    """跟同一件事时比标题用的向量（走兴趣那边的文字向量缓存）。"""
+    from eia.interests.vectors import embed_texts
+
+    def embed(texts: list[str]) -> list[list[float]]:
+        return embed_texts(root, client, texts, save=save)
+
+    return embed
 
 
 def _embed_client(root: Path) -> llm.Client:

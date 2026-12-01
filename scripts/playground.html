@@ -116,6 +116,18 @@ label.check { display: inline-flex; gap: 6px; align-items: center; color: var(--
 .quiet-acts button:disabled { cursor: default; }
 .hl .tag { display: inline-block; font: 400 12px/1.6 var(--sans, inherit); padding: 0 6px; border-radius: 4px; background: var(--line2); color: var(--ink2); margin-right: 6px; vertical-align: middle; }
 .hl .tag.explore { background: var(--accent); color: var(--bg); }
+.hl .tag.progress { background: var(--ink); color: var(--bg); }
+.hl .brief { margin-top: 8px; font-size: 14.5px; line-height: 1.65; }
+.hl .brief p { margin: 2px 0; }
+.hl .brief b { color: var(--ink); }
+.hl .brief.none { color: var(--muted); font-size: 13px; }
+.hl .brief.none button { margin-left: 8px; font-size: 12.5px; }
+.daily { margin-top: 6px; }
+.daily > .gh { display: flex; gap: 10px; align-items: baseline; }
+.daily > .gh h4 { margin: 0; font-size: 15px; }
+.daily > .gh .w { color: var(--muted); font: 12.5px var(--mono); }
+.hl-rest { margin-top: 22px; }
+.hl-rest > summary { cursor: pointer; color: var(--ink2); font-size: 14px; }
 .hl-group { margin-top: 18px; }
 .hl-group > .gh { display: flex; gap: 10px; align-items: baseline; }
 .hl-group > .gh h4 { margin: 0; font-size: 15px; }
@@ -979,7 +991,7 @@ async function run(action, button) {
 function stat(k, v, s = "", cls = "") { return `<div class="stat"><div class="k">${k}</div><div class="v ${cls}">${v}</div><div class="s">${s}</div></div>`; }
 
 // ---------- 今天 ----------
-let hlData = { classified: false, groups: [], explore: null, weights: [], recent: [], note: "" }, hlExpanded = false;
+let hlData = { classified: false, groups: [], explore: null, weights: [], recent: [], note: "", daily: [] }, hlExpanded = false;
 
 async function refreshHome() {
   const vault = $("#vault").value.trim();
@@ -1020,7 +1032,7 @@ async function refreshHome() {
   run("headlines_list"); run("digest_picks");
 }
 
-const ACT_NAME = { open: "点开了", like: "多看这类", dislike: "少看这类", hide: "不看这类", restore: "恢复了", read: "读了", skip: "划走", share: "复制了链接", clip: "剪藏了", asked: "问了 AI" };
+const ACT_NAME = { split: "拆开了", open: "点开了", like: "多看这类", dislike: "少看这类", hide: "不看这类", restore: "恢复了", read: "读了", skip: "划走", share: "复制了链接", clip: "剪藏了", asked: "问了 AI" };
 
 // 读了多久：点开原文后试用台切到后台，回来时算离开了多久；最多算 10 分钟，在后端截（profile.delta-reading.md 第 2 节）
 let pendingRead = null;
@@ -1050,16 +1062,24 @@ const fmt = (x) => (x || 0).toFixed(2);
 const signed = (x) => (x > 0 ? "+" : x < 0 ? "−" : "±") + Math.abs(x || 0).toFixed(2);
 const hlOpened = new Set(), hlGroupOpen = new Set();
 let hlGroupInit = false;  // 第一次画时默认只展开权重最高的方向，之后记住你点开了哪些
+let hlRestOpen = false;  // 「其余 n 条」默认收起
 
-function hlItem(e, n) {
+function hlBrief(e) {
+  const b = e.brief || {};
+  if (!b.what) return `<div class="brief none">还没有摘要<button data-brief="${esc(e.id)}">现在写</button></div>`;
+  const line = (k, label) => (b[k] ? `<p><b>${label}</b>：${esc(b[k])}</p>` : "");
+  return `<div class="brief">${line("new", "这次新的")}${line("what", "发生了什么")}${line("why", "为什么重要")}${line("you", "和你有什么关系")}</div>`;
+}
+function hlItem(e, n, full = false) {
   const why = hlData.classified && e.interest
     ? `<div class="why">${esc(e.direction)} 权重 ${fmt(e.weight)} × 和「${esc(e.interest)}」相似 ${fmt(e.similarity)} = ${fmt(e.score)}</div>` : "";
-  const tags = (e.explore ? `<span class="tag explore">换换口味</span>` : "") + (hlData.classified ? `<span class="tag">${esc(e.direction)}</span>` : "");
+  const tags = (e.explore ? `<span class="tag explore">换换口味</span>` : "") + (e.daily === "新进展" ? `<span class="tag progress">有新进展</span>` : "") + (hlData.classified ? `<span class="tag">${esc(e.direction)}</span>` : "");
+  const split = e.merged ? `<button data-split="${esc(e.id)}" data-d="${esc(e.direction)}">这不是同一件事</button>` : "";
   const link = (e.sources[0] || {}).url || "";
   const share = link ? `<button data-share="${esc(link)}" data-k="${esc(e.id)}" data-d="${esc(e.direction)}">复制链接</button>` : "";
-  const acts = hlData.classified ? `<div class="quiet-acts"><button data-ev="like" data-k="${esc(e.id)}" data-d="${esc(e.direction)}"${e.vote === "like" ? ' class="on" disabled' : ""}>多看这类</button><button data-ev="dislike" data-k="${esc(e.id)}" data-d="${esc(e.direction)}"${e.vote === "dislike" ? ' class="on no" disabled' : ""}>少看这类</button>${share}</div>` : "";
+  const acts = hlData.classified ? `<div class="quiet-acts"><button data-ev="like" data-k="${esc(e.id)}" data-d="${esc(e.direction)}"${e.vote === "like" ? ' class="on" disabled' : ""}>多看这类</button><button data-ev="dislike" data-k="${esc(e.id)}" data-d="${esc(e.direction)}"${e.vote === "dislike" ? ' class="on no" disabled' : ""}>少看这类</button>${share}${split}</div>` : "";
   return `<div class="hl"><div class="n">${String(n).padStart(2, "0")}</div><div><h4>${tags}${esc(e.title)}</h4>
-      <div class="m"><b>${e.count} 家媒体</b>在报道 · ${esc(e.sources.slice(0, 3).map((x) => x.publisher).join("、"))}${e.sources.length > 3 ? " 等" : ""} · ${esc((e.created || "").slice(0, 10))}</div>${why}${acts}</div>
+      ${full ? hlBrief(e) : ""}<div class="m"><b>${e.count} 家媒体</b>在报道 · ${esc(e.sources.slice(0, 3).map((x) => x.publisher).join("、"))}${e.sources.length > 3 ? " 等" : ""} · ${esc((e.created || "").slice(0, 10))}</div>${why}${acts}</div>
       <details data-k="${esc(e.id)}" data-d="${esc(e.direction)}"><summary>看看各家怎么报道</summary><ul>${e.sources.map((x) => `<li><b>${esc(x.publisher)}</b> · <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a></li>`).join("")}</ul></details></div>`;
 }
 
@@ -1078,19 +1098,42 @@ function drawHeadlines() {
   } else {
     more.hidden = true;
     let n = 0, html = "";
-    if (hlData.explore) html += hlItem(hlData.explore, ++n);
-    const open = hlData.groups.filter((g) => !g.hidden), hidden = hlData.groups.filter((g) => g.hidden);
+    const daily = hlData.daily || [], picked = new Set(daily.map((e) => e.id));
+    const restOf = (g) => ({ ...g, items: g.items.filter((e) => !picked.has(e.id)) });
+    if (daily.length) html += `<div class="daily"><div class="gh"><h4>今天的 ${daily.length} 条</h4><span class="w">按你的兴趣挑的，当天不变</span></div>${daily.map((e) => hlItem(e, ++n, true)).join("")}</div>`;
+    let rest = "";
+    if (hlData.explore && !picked.has(hlData.explore.id)) rest += hlItem(hlData.explore, ++n);
+    const groups = hlData.groups.map(restOf).filter((g) => g.items.length);
+    const open = groups.filter((g) => !g.hidden), hidden = groups.filter((g) => g.hidden);
     if (!hlGroupInit && open.length) { hlGroupOpen.add(open[0].direction); hlGroupInit = true; }
     for (const g of open) {
-      html += `<details class="hl-group" data-g="${esc(g.direction)}" ${hlGroupOpen.has(g.direction) ? "open" : ""}><summary class="gh"><h4>${esc(g.direction)}</h4><span class="w">权重 ${fmt(g.weight)} · ${g.items.length} 条</span><button class="link" data-ev="hide" data-d="${esc(g.direction)}">不看这类</button></summary>
+      rest += `<details class="hl-group" data-g="${esc(g.direction)}" ${hlGroupOpen.has(g.direction) ? "open" : ""}><summary class="gh"><h4>${esc(g.direction)}</h4><span class="w">权重 ${fmt(g.weight)} · ${g.items.length} 条</span><button class="link" data-ev="hide" data-d="${esc(g.direction)}">不看这类</button></summary>
         ${g.items.map((e) => hlItem(e, ++n)).join("")}</details>`;
     }
-    if (hidden.length) html += `<details class="hl-group"><summary>收起的方向（${hidden.length}）</summary>${hidden.map((g) => `<div class="hl-group"><div class="gh"><h4>${esc(g.direction)}</h4><span class="w">${g.items.length} 条</span><button class="link" data-ev="restore" data-d="${esc(g.direction)}">恢复</button></div>${g.items.map((e) => hlItem(e, ++n)).join("")}</div>`).join("")}</details>`;
+    if (hidden.length) rest += `<details class="hl-group"><summary>收起的方向（${hidden.length}）</summary>${hidden.map((g) => `<div class="hl-group"><div class="gh"><h4>${esc(g.direction)}</h4><span class="w">${g.items.length} 条</span><button class="link" data-ev="restore" data-d="${esc(g.direction)}">恢复</button></div>${g.items.map((e) => hlItem(e, ++n)).join("")}</div>`).join("")}</details>`;
+    const restCount = groups.reduce((k, g) => k + g.items.length, 0) + (hlData.explore && !picked.has(hlData.explore.id) ? 1 : 0);
+    if (!daily.length) html += rest;
+    else if (restCount) html += `<details class="hl-rest" ${hlRestOpen ? "open" : ""}><summary>其余 ${restCount} 条</summary>${rest}</details>`;
     box.innerHTML = html;
   }
   // preventDefault：「不看这类」在方向标题里，点它不要顺带展开 / 收起这个方向
   box.querySelectorAll("[data-ev]").forEach((b) => b.addEventListener("click", (ev) => { ev.preventDefault(); hlEvent(b.dataset.ev, b.dataset.k || "", b.dataset.d); }));
   const groupItems = (d) => ((hlData.groups.find((g) => g.direction === d) || {}).items || []).map((e) => ({ key: e.id, direction: e.direction }));
+  const restBox = box.querySelector(".hl-rest");
+  if (restBox) restBox.addEventListener("toggle", () => { hlRestOpen = restBox.open; if (hlRestOpen) reportSeen([...hlGroupOpen].flatMap(groupItems)); });
+  box.querySelectorAll("[data-brief]").forEach((b) => b.addEventListener("click", async () => {
+    if (!confirm("会把这条大事各家的标题、摘要，和画像「兴趣」里最像的几个要点发给 AI，写三句话。继续？")) return;
+    b.disabled = true; b.textContent = "写着……";
+    const r = await api("headlines_brief", { key: b.dataset.brief });
+    if (r.error) { alert(r.error); b.disabled = false; b.textContent = "现在写"; return; }
+    run("headlines_list");
+  }));
+  box.querySelectorAll("[data-split]").forEach((b) => b.addEventListener("click", async () => {
+    if (!confirm("把最后一次并进来的报道拆成单独的一条？")) return;
+    const r = await api("headlines_split", { key: b.dataset.split, direction: b.dataset.d });
+    if (r.error) { alert(r.error); return; }
+    run("headlines_list");
+  }));
   box.querySelectorAll("details[data-g]").forEach((el) => el.addEventListener("toggle", () => {
     if (el.open) { hlGroupOpen.add(el.dataset.g); reportSeen(groupItems(el.dataset.g)); } else hlGroupOpen.delete(el.dataset.g);
   }));
@@ -1099,8 +1142,10 @@ function drawHeadlines() {
     copyLink(b, b.dataset.share, { key: b.dataset.k, direction: b.dataset.d });
   }));
   if (hlData.classified) {
-    const visible = [...hlGroupOpen].flatMap(groupItems);
-    if (hlData.explore) visible.push({ key: hlData.explore.id, direction: hlData.explore.direction });
+    const daily = hlData.daily || [];
+    const visible = daily.map((e) => ({ key: e.id, direction: e.direction }));
+    if (!daily.length || hlRestOpen) visible.push(...[...hlGroupOpen].flatMap(groupItems));
+    if (hlData.explore && (!daily.length || hlRestOpen)) visible.push({ key: hlData.explore.id, direction: hlData.explore.direction });
     reportSeen(visible);
   }
   box.querySelectorAll("[data-more]").forEach((b) => b.addEventListener("click", () => {

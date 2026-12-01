@@ -45,7 +45,27 @@ def _headlines(root: Path) -> str:
     )
     if result.feeds and working == 0:
         raise JobFailed(f"所有新闻源都连不上（{summary}）")
-    return summary + _digest(root) + _liked(root)
+    return summary + _digest(root) + _liked(root) + _brief(root)
+
+
+def _brief(root: Path, now: dt.datetime | None = None) -> str:
+    """headlines.brief 打开时，顺便给今天的几条写三句话（headline-radar.delta-brief.md 第 6 节）。
+
+    失败只记一句，不算这次运行失败。
+    """
+    from eia.headlines import brief as brief_mod
+    from eia.headlines.config import HeadlinesConfigError, load_headlines_config
+
+    try:
+        if not load_headlines_config(root).brief:
+            return ""
+    except HeadlinesConfigError:
+        return ""  # 配置有问题时雷达那一步已经报过了
+    try:
+        result = brief_mod.run(root, brief_mod.plan(root, now=now), now=now)
+    except Exception as exc:  # 只是附带的摘要，失败不影响雷达的结果
+        return f"；三句话没写：{_reason(exc)}"
+    return f"；三句话写了 {len(result.written)} 条" if result.written else ""
 
 
 def _liked(root: Path, now: dt.datetime | None = None) -> str:

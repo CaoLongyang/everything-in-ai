@@ -71,6 +71,10 @@ class InterestSearch:
     country: str = "US"
 
 
+DAILY = 5
+MAX_DAILY = 10
+
+
 @dataclass(frozen=True)
 class HeadlinesConfig:
     feeds: tuple[Feed, ...]
@@ -79,6 +83,8 @@ class HeadlinesConfig:
     cluster: str
     similarity: float
     interest_search: InterestSearch | None = None
+    daily: int = 5  # 每天挑几条放最上面（headline-radar.delta-brief.md 第 2 节），0 = 不挑
+    brief: bool = False  # 定时任务要不要顺便让 AI 写三句话（要你同意，默认关）
 
 
 def load_headlines_config(root: Path) -> HeadlinesConfig:
@@ -117,7 +123,15 @@ def load_headlines_config(root: Path) -> HeadlinesConfig:
         raise HeadlinesConfigError("headlines.newsnow 应该是 http(s) 地址")
     search = _interest_search(section.get("interest_search"))
     feeds = _feeds(section.get("feeds"), window=window, newsnow=newsnow, searching=bool(search))
-    return HeadlinesConfig(feeds, int(min_sources), window, cluster, similarity, search)
+    daily = _number(section, "daily", DAILY)
+    if not 0 <= daily <= MAX_DAILY or daily != int(daily):
+        raise HeadlinesConfigError(f"headlines.daily 应该是 0 到 {MAX_DAILY} 的整数")
+    brief = section.get("brief", False)
+    if not isinstance(brief, bool):
+        raise HeadlinesConfigError("headlines.brief 应该是 true 或 false")
+    return HeadlinesConfig(
+        feeds, int(min_sources), window, cluster, similarity, search, int(daily), brief
+    )
 
 
 def _interest_search(value: Any) -> InterestSearch | None:
