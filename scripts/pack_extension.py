@@ -1,4 +1,4 @@
-"""把 extension/ 打成上架 Edge 加载项商店（也能用于 Chrome 应用商店）的 zip（docs/specs/onboarding.md 第 5 节）。
+"""把 extension/ 打成上架 Edge 加载项商店（Chrome 应用商店也能用）的 zip（onboarding.md 第 5 节）。
 
 用法：
     .venv\\Scripts\\python scripts\\pack_extension.py [--out build]
