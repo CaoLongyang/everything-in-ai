@@ -30,7 +30,7 @@ CONFIG_TEMPLATE = """\
 schema: 1
 
 # 文件名里的日期按这个时区计算；留空则使用本机时区。
-# 例：timezone: Asia/Singapore
+# 例：timezone: Asia/Shanghai
 timezone:
 
 # ---------- AI 服务（可选；不配置就不会调用任何 AI）----------
@@ -47,7 +47,8 @@ timezone:
 #     api_base: http://127.0.0.1:11434/v1
 
 # ---------- 新闻雷达 eia headlines（可选）----------
-# 下面的源 2026-11 实测可用，更多见 eia headlines catalog（科技、AI、马来西亚、基督教……）。
+# 下面的源 2026-11 实测可用，更多见 eia headlines catalog（科技、AI、各地区、财经……）。
+# 不想手改：运行 eia app，在网页的「开始使用」里勾就行。
 # 同一个 publisher 的多个源只算一家。去掉行首的 # 才生效。
 # headlines:
 #   min_sources: 3                     # 至少几家独立来源在报才算大事
@@ -59,12 +60,12 @@ timezone:
 #   interest_search:                   # 按兴趣清单自动搜 Google News（兴趣关键词会发给 Google）
 #     enabled: true
 #     lang: zh-CN                      # 中文关键词用的语言；英文关键词自动用英文搜
-#     country: MY                      # 搜哪个地区的新闻
+#     country:                         # 搜哪个地区的新闻，如 CN、US；留空按上面的时区猜
 #   feeds:
 #     - {publisher: BBC, url: https://feeds.bbci.co.uk/news/world/rss.xml}
 #     - {publisher: BBC, url: https://feeds.bbci.co.uk/zhongwen/simp/rss.xml}
 #     - {publisher: Al Jazeera, url: https://www.aljazeera.com/xml/rss/all.xml}
-#     - {publisher: CNA, url: "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml"}
+#     - {publisher: The Guardian, url: https://www.theguardian.com/world/rss}
 #     - {publisher: 中国新闻网, url: https://www.chinanews.com.cn/rss/scroll-news.xml}
 #     - {type: hackernews, min_score: 100}     # 科技圈最热的讨论
 #     # 中文热榜：知乎、微博经 NewsNow（第三方开源服务，可能断；可用 newsnow: 换成自己架的地址）

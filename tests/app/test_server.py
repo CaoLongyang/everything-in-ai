@@ -1,8 +1,7 @@
-"""试用页面 scripts/playground.py 的冒烟测试：安全检查和几个操作。"""
+"""eia 网页（src/eia/app/server.py，以前的试用台）的冒烟测试：安全检查和几个操作。"""
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import threading
 import urllib.error
@@ -10,25 +9,12 @@ import urllib.request
 from collections.abc import Iterator
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 import pytest
 
+from eia.app import server as playground
 from eia.schema.vault import init_vault
-
-ROOT = Path(__file__).resolve().parent.parent
-
-
-def _load() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("playground", ROOT / "scripts" / "playground.py")
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-playground = _load()
 
 
 @pytest.fixture

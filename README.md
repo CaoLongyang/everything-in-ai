@@ -1,62 +1,54 @@
 # everything-in-ai
 
-把你和 AI 的对话、你关注的新闻和网页，沉淀成一个纯 Markdown 的个人知识库。
-数据是一个普通文件夹（vault），用 [Obsidian](https://obsidian.md) 就能打开，不绑定任何软件。
+**把你和 ChatGPT、Claude、Gemini 聊过的所有东西，变成一个你自己的、能搜能读的知识库。**
 
-能做的事：
+所有内容都是你电脑上一个普通文件夹里的 Markdown 文件，用 [Obsidian](https://obsidian.md) 或记事本就能打开，不绑定任何软件。
 
-- **导入 AI 对话**：ChatGPT、Claude 的官方导出和 Gemini（浏览器插件导出） → 一个对话一个 Markdown 文件；重复导入只更新，不重复，你加的标签和笔记都保留。
-- **新闻雷达**：每天抓一批新闻源，多家独立媒体都在报的事才写进来，大事不漏、不被刷屏。
-- **兴趣简报**：从你自己说过的话里归纳兴趣，按兴趣挑新闻，你的评价会让它越来越准。
-- **网页剪藏**：Obsidian Web Clipper 的模板，剪下的网页直接进知识库。
-- **搜索**：所有条目全文搜索，中文可用。
-- **定时运行**：每天自动跑新闻雷达和简报。
+## 两步用起来
 
-所有文档一览见 `docs/README.md`；进度见 `tasks/todo.md`，各版本的范围见 `docs/ROADMAP.md`。
+**1. 复制一行，回车。**
 
-## 安装
-
-需要 Python 3.11 或更高版本（[python.org](https://www.python.org/downloads/) 下载；Windows 安装时勾上「Add python.exe to PATH」）。
-项目还没有发布到 PyPI，从 GitHub 下载代码后安装：
-
-**Windows（PowerShell）**
+Windows：打开 PowerShell（开始菜单里搜「PowerShell」），粘贴：
 
 ```powershell
-git clone https://github.com/CaoLongyang/everything-in-ai.git
-cd everything-in-ai
-py -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -e ".[llm,news]"
+powershell -c "irm https://raw.githubusercontent.com/CaoLongyang/everything-in-ai/main/install.ps1 | iex"
 ```
 
-如果 `Activate.ps1` 被系统拦住，先运行一次：`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
-
-**macOS / Linux（终端）**
+macOS / Linux：打开「终端」，粘贴：
 
 ```bash
-git clone https://github.com/CaoLongyang/everything-in-ai.git
-cd everything-in-ai
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e ".[llm,news]"
+curl -LsSf https://raw.githubusercontent.com/CaoLongyang/everything-in-ai/main/install.sh | sh
 ```
 
-方括号里是可选功能，只导入对话可以只装 `pip install -e .`：
+它会自己装好需要的东西（不用另装 Python、git），在桌面放一个「eia」，然后打开 eia 的网页。第一次要下载，一般一两分钟。
 
-| 选项 | 给什么用 |
-|---|---|
-| `llm` | 接入 AI 服务（兴趣草稿起名、根据评价改进兴趣） |
-| `news` | 新闻雷达、兴趣简报 |
-| `dev` | 改代码的人用：测试和检查工具（包含上面两项） |
+**2. 在网页里跟着「开始使用」点。** 一页一步，每一步都能先跳过：知识库放在哪 → 时区 → 用哪个 AI（可以先不用）→ 本机向量模型 → 关心哪里的新闻 → 每天自动跑 → 把 ChatGPT / Claude / Gemini 的导出包拖进来。
 
-装好后运行 `eia --help` 能看到命令列表就成功了。以后每次打开新终端，先进入代码文件夹激活环境
-（Windows `.venv\Scripts\Activate.ps1`，macOS / Linux `source .venv/bin/activate`）再用 `eia`。
+以后要用就**双击桌面上的「eia」**。网页只在你自己的电脑上（`127.0.0.1`），别人连不上；关掉那个窗口 eia 就停了。
+
+用起来以后还能：
+
+- **个人画像**：AI 读你说过的话，写一份「你是什么样的人」，每句都附你的原话，能核对。
+- **新闻雷达**：多家媒体都在报的大事才算，每天挑 5 条，每条三句话讲清楚和你有什么关系。
+- **兴趣简报和看板**：按你的兴趣挑新闻，你的评价会让它越来越准。
+- **浏览器插件**：每天自动同步三个平台的对话，不用再手动导出。
+- **网页剪藏、全文搜索**。
+
+只有你点了「确认发送」（命令行是 `--yes`），才会把内容发给 AI。什么数据会离开你的电脑，见文末「隐私」。
+
+升级：再跑一次上面那一行。所有文档一览见 `docs/README.md`。
+
+---
+
+## 命令行
+
+网页里能做的事都有对应的命令，下面是给习惯命令行的人看的。用上面的一行安装后，任何终端里都能直接打 `eia`；`eia app` 打开网页。
 
 下面的例子用 macOS / Linux 的路径写法（`~/Documents/...`）；Windows 上把 `~` 换成 `$HOME`、`/` 换成 `\` 即可。
 
 ## 1. 创建 vault
 
-vault 放在代码文件夹**外面**，比如文档文件夹：
+vault（知识库）就是一个文件夹，比如放在文档文件夹里：
 
 ```bash
 eia init ~/Documents/my-vault      # 创建目录结构和 config.yaml
@@ -66,7 +58,7 @@ eia validate                        # 检查格式，只报告不修改
 ```
 
 然后用 Obsidian 的「打开本地仓库」打开 `my-vault` 文件夹。
-`config.yaml` 里第一项是时区（`timezone: Asia/Singapore` 这样写），留空就用电脑的时区。
+`config.yaml` 里第一项是时区（`timezone: Asia/Shanghai` 这样写），留空就用电脑的时区。
 
 条目类型：`note` 笔记、`topic` 主题、`clip` 剪藏、`chat` 对话、`digest` 简报、`headline` 大事。格式规范见 `docs/specs/vault-schema.md`。
 
@@ -299,7 +291,9 @@ eia schedule remove headlines
 
 | 情况 | 发出去的内容 | 发给谁 |
 |---|---|---|
-| 导入、校验、新建、搜索、读回对话、剪藏模板 | 什么都不发 | — |
+| 导入、校验、新建、搜索、读回对话、剪藏模板、兴趣看板 | 什么都不发 | — |
+| `eia app` 网页 | 网页本身只在 `127.0.0.1`，别人连不上；「开始使用」里点「下载」向量模型时，由你电脑上的 Ollama 去下载 | Ollama 的模型仓库 |
+| 一行安装 | 下载 uv 和 eia 的代码 | astral.sh、GitHub、PyPI |
 | 新闻雷达 | 只是去下载新闻源（不发你的数据）；开了 `interest_search` 时，兴趣关键词会作为搜索词发给 Google News | 新闻网站、Google |
 | 向量模型（雷达归组、兴趣草稿第 1 步、简报打分） | 新闻标题；兴趣草稿会发**你说过的话** | 你配置的向量服务。兴趣草稿要求它在本机（如 Ollama），否则拒绝运行 |
 | `interests draft --yes`、`interests learn --yes` | 每组兴趣的几条摘录 / 兴趣清单和你的评价 | 你配置的文本模型。不加 `--yes` 只告诉你会发什么，不发 |
@@ -317,8 +311,16 @@ eia schedule remove headlines
 
 ## 改代码
 
+从 GitHub 下载代码，在项目自己的虚拟环境里装（Windows 把 `source .venv/bin/activate` 换成 `.venv\Scripts\Activate.ps1`；
+被系统拦住就先运行一次 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`）：
+
 ```bash
+git clone https://github.com/CaoLongyang/everything-in-ai.git
+cd everything-in-ai
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -e ".[dev]"
+python scripts/playground.py   # 等于 eia app，开发时用
 python scripts/check.py     # ruff、mypy、pytest、验收报告；最后一行是 ALL PASSED 就是全部通过
 ```
 

@@ -31,7 +31,7 @@ python scripts\check.py           # 全套检查，最后一行必须是 ALL PAS
 
 ## 架构
 
-核心是 `src/eia/schema/`（数据契约）、`src/eia/chat/`（导入）、`src/eia/llm/`（AI 服务接入）和 `src/eia/headlines/`（新闻雷达），由 `src/eia/cli.py`（click）串起来。
+核心是 `src/eia/schema/`（数据契约）、`src/eia/chat/`（导入）、`src/eia/llm/`（AI 服务接入）和 `src/eia/headlines/`（新闻雷达），由 `src/eia/cli.py`（click）串起来；`src/eia/app/` 是 `eia app` 打开的本机网页（原来的试用台）。
 **每个模块的说明在它自己目录的 `CLAUDE.md`**（`src/eia/<模块>/CLAUDE.md`、`extension/CLAUDE.md`），改那个目录的文件时会读到。
 
 跨模块都要守的：

@@ -1036,6 +1036,31 @@ def db_rebuild(vault: Path, yes: bool) -> None:
     _db_report(db_ops.rebuild(vault))
 
 
+@main.command(name="app")
+@click.option("--vault", default="", help="默认打开的 vault；不填就用上次的，或者第一次打开时选。")
+@click.option("--port", type=int, default=8765, help="本机端口，被占用会自动换。")
+@click.option("--no-browser", is_flag=True, help="不自动打开浏览器。")
+@click.option(
+    "--install-shortcut", is_flag=True, help="在桌面放一个双击就能打开的「eia」，然后退出。"
+)
+def app(vault: str, port: int, no_browser: bool, install_shortcut: bool) -> None:
+    """打开 eia 的网页（只在你的电脑上，127.0.0.1）：第一次会带你一步步配置。"""
+    if install_shortcut:
+        from eia.app import shortcut
+
+        result = shortcut.install()
+        for path in result.written:
+            click.echo(f"已放好  {path}")
+        for path in result.skipped:
+            click.echo(f"跳过  {path}（已经有同名文件，不是 eia 放的）")
+        if result.hint:
+            click.echo(result.hint)
+        return
+    from eia.app.server import serve
+
+    serve(vault, port, not no_browser)
+
+
 @main.command(name="dashboard")
 @click.option("--vault", type=_DIR, default=".", help="vault 所在目录，默认当前目录。")
 def dashboard(vault: Path) -> None:
@@ -1099,7 +1124,9 @@ def clip_template_command(vault: Path, out: Path | None) -> None:
     path = out or vault / clip_template.DEFAULT_FILE
     clip_template.write_template(result, path)
     sign = "+" if result.offset_hours >= 0 else "-"
-    click.echo(f"已生成  {path}（时区 {result.zone}，UTC{sign}{abs(result.offset_hours)}）")
+    minutes = round(abs(result.offset_hours) * 60)
+    shown = f"{minutes // 60}" if minutes % 60 == 0 else f"{minutes // 60}:{minutes % 60:02d}"
+    click.echo(f"已生成  {path}（时区 {result.zone}，UTC{sign}{shown}）")
     click.echo("导入：插件设置 → 模板 → 导入，选这个文件；再在插件设置里把 vault 选成这个 vault。")
     click.echo(f"剪下的网页会存到 {result.template['path']}/。")
     if result.has_dst:

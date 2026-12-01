@@ -180,7 +180,7 @@ def test_F16_03_empty_timezone_uses_local(tmp_path: Path) -> None:
     assert result.zone == "本机时区"
 
 
-def test_F16_03_dst_warning_and_half_hour_error(tmp_path: Path) -> None:
+def test_F16_03_dst_warning(tmp_path: Path) -> None:
     london = make_vault(tmp_path / "a", "Europe/London")
     result = CliRunner().invoke(main, ["clip", "template", "--vault", str(london)])
     assert result.exit_code == 0 and "夏令时" in result.output
@@ -188,10 +188,31 @@ def test_F16_03_dst_warning_and_half_hour_error(tmp_path: Path) -> None:
     summer = clip_template.generate(london, now=dt.datetime(2026, 7, 10, tzinfo=dt.UTC))
     assert (winter.offset_hours, summer.offset_hours) == (0, 1)
 
-    india = make_vault(tmp_path / "b", "Asia/Kolkata")
-    bad = CliRunner().invoke(main, ["clip", "template", "--vault", str(india)])
-    assert bad.exit_code == 1 and "不是整小时" in bad.output
-    assert not (india / clip_template.DEFAULT_FILE).exists()
+
+# ---------- F26-09 不是整小时的时差（docs/specs/onboarding.md 第 6 节；以前这里是报错） ----------
+
+
+@pytest.mark.parametrize(
+    ("zone", "label"), [("Asia/Kolkata", "UTC+5:30"), ("Asia/Kathmandu", "UTC+5:45")]
+)
+def test_F26_09_half_hour_offsets(tmp_path: Path, zone: str, label: str) -> None:
+    root = make_vault(tmp_path, zone)
+    out = CliRunner().invoke(main, ["clip", "template", "--vault", str(root)])
+    assert out.exit_code == 0 and label in out.output, out.output
+    template = template_for(root)
+    tz = ZoneInfo(zone)
+    for when in (
+        dt.datetime(2026, 12, 31, 23, 59, 59, tzinfo=tz),
+        dt.datetime(2027, 1, 1, 0, 10, 0, tzinfo=tz),  # 本地已经跨年，UTC 还在前一年
+        dt.datetime(2026, 6, 1, 5, 44, 30, tzinfo=tz),
+        dt.datetime(2026, 6, 1, 5, 46, 0, tzinfo=tz),
+    ):
+        path = save_clip(root, template, when, tz)
+        meta = read_document(path).meta
+        utc = when.astimezone(dt.UTC)
+        assert meta["created"] == utc, (when, meta["created"])
+        assert meta["id"].startswith(f"clip-{utc:%Y%m%d}-"), meta["id"]
+    assert not validate_vault(root).errors
 
 
 # ---------- F16-04 id ----------

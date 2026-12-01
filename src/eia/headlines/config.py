@@ -121,7 +121,7 @@ def load_headlines_config(root: Path) -> HeadlinesConfig:
     newsnow = str(section.get("newsnow") or DEFAULT_NEWSNOW).strip().rstrip("/")
     if not newsnow.startswith(("http://", "https://")):
         raise HeadlinesConfigError("headlines.newsnow 应该是 http(s) 地址")
-    search = _interest_search(section.get("interest_search"))
+    search = _interest_search(section.get("interest_search"), data.get("timezone"))
     feeds = _feeds(section.get("feeds"), window=window, newsnow=newsnow, searching=bool(search))
     daily = _number(section, "daily", DAILY)
     if not 0 <= daily <= MAX_DAILY or daily != int(daily):
@@ -134,17 +134,21 @@ def load_headlines_config(root: Path) -> HeadlinesConfig:
     )
 
 
-def _interest_search(value: Any) -> InterestSearch | None:
+def _interest_search(value: Any, zone: Any = None) -> InterestSearch | None:
     if value is None or value is False:
         return None
     if not isinstance(value, dict):
         raise HeadlinesConfigError("headlines.interest_search 应该写成 enabled: true 这样的键值")
     if not value.get("enabled"):
         return None
+    from eia.headlines.regions import guess_region
+
     defaults = InterestSearch()
+    # 没写地区：按 vault 的时区猜（onboarding.md 第 6 节），猜不出才用美国版
+    guessed = guess_region(str(zone)).code if zone else ""
     return InterestSearch(
         lang=str(value.get("lang") or defaults.lang).strip(),
-        country=str(value.get("country") or defaults.country).strip().upper(),
+        country=str(value.get("country") or guessed or defaults.country).strip().upper(),
     )
 
 

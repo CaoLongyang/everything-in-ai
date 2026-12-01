@@ -13,3 +13,5 @@ reports/junit.xml
 .workbuddy-ai/
 # 用真实数据试跑的记录、含个人信息的笔记，只留在本机
 private/
+# 打包出来的插件 zip（scripts/pack_extension.py）
+build/

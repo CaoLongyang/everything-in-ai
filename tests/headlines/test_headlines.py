@@ -154,7 +154,8 @@ def test_F11_01_init_template_recommends_feeds_but_enables_nothing(tmp_path: Pat
     assert {feed.kind for feed in config.feeds} == {"rss", "hackernews", "hotlist"}
     assert len({feed.publisher for feed in config.feeds}) == 8
     assert config.min_sources == 3 and config.cluster == "embed"
-    assert config.interest_search is not None and config.interest_search.country == "MY"
+    # 2026-12-01 起（onboarding.md 第 6 节）：模板不再写死地区；这里没有时区，按美国版搜
+    assert config.interest_search is not None and config.interest_search.country == "US"
 
 
 # ---------- F11-02 解析与单个源失败 ----------

@@ -223,6 +223,27 @@ details.hl-group > summary.gh:hover h4 { color: var(--accent); }
 .get span { color: var(--ink2); font-size: 13.5px; }
 .banner { display: flex; gap: 14px; align-items: center; border: 1px solid var(--ink); padding: 12px 16px; margin-bottom: 28px; border-radius: 4px; flex-wrap: wrap; }
 .banner .x { margin-left: auto; }
+#setupBox h3 { margin: 12px 0 6px; font-size: 19px; }
+.setup-dots { display: flex; gap: 6px; margin: 4px 0 6px; }
+.setup-dots span { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--faint); display: grid; place-items: center; font: 12px var(--mono); color: var(--muted); }
+.setup-dots span.now { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.setup-dots span.done { background: var(--soft); border-color: var(--soft); color: var(--good); }
+.setup-actions { margin-top: 14px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 10px 0; }
+.card { text-align: left; border: 1.4px solid var(--line); background: var(--panel); border-radius: 4px; padding: 10px 12px; cursor: pointer; color: var(--ink); }
+.card b { display: block; font-size: 15px; }
+.card span { color: var(--muted); font-size: 12.5px; }
+.card:hover { border-color: var(--ink2); }
+.card.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.folders { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-height: 260px; overflow: auto; border: 1px solid var(--line); padding: 8px; border-radius: 4px; margin-top: 8px; }
+.folders button { text-align: left; }
+.drop { border: 2px dashed var(--line); border-radius: 6px; padding: 28px 16px; text-align: center; color: var(--ink2); margin: 10px 0; }
+.drop.over { border-color: var(--accent); background: var(--soft); }
+.progress { height: 8px; background: var(--soft); border-radius: 4px; overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--accent); }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 2px 12px; margin: 6px 0 10px; font-size: 14px; }
+#setupBox details { border-top: 1px solid var(--line2); padding: 6px 0; }
+#setupBox summary { cursor: pointer; }
 
 /* 我 */
 .labels { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 28px; }
@@ -421,8 +442,9 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
           <h1>把你和 AI 的聊天记录，<br>变成一个了解你的知识库<i>。</i></h1>
           <p class="lead">你在 ChatGPT、Claude、Gemini 里聊过的东西，eia 会整理成能搜索的笔记，再帮你写一份「你是什么样的人」的画像，每天挑出你可能关心的新闻。</p>
           <div class="steps">
-            <div class="t">几步开始</div>
-            <div id="stepList"></div>
+            <div class="t">开始使用</div>
+            <div id="setupBox"><div class="empty">加载中……</div></div>
+            <div id="stepList" hidden></div>
           </div>
           <div class="safe"><span>🔒</span><div><b>你的数据都留在这台电脑上</b>聊天记录存成普通文件，用记事本都能打开。只有你点了「确认发送」，才会把内容发给 AI。</div></div>
         </div>
@@ -1040,7 +1062,8 @@ async function refreshHome() {
       ${i === now ? `<button class="primary" data-step="${i}">${x.btn}</button>` : ""}</div></div>`).join("");
   $("#stepList").querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => steps[+b.dataset.step].go()));
 
-  const fresh = !ready || chats === 0;
+  const fresh = !ready || (chats === 0 && store("eia.setupDone") !== "1");
+  if (fresh && !setupStarted) { setupStarted = true; startSetup(); }
   $("#welcome").hidden = !fresh; $("#today").hidden = fresh;
   const banner = $("#nextStep");
   const next = !fresh && now >= 0 ? steps[now] : null;
@@ -2000,6 +2023,219 @@ document.addEventListener("click", async (e) => {
   e.target.textContent = r.error ? "没写成：" + r.error : r.skipped ? "跳过：" + r.skipped : `已${r.created ? "新建" : "更新"} ${r.path}`;
 });
 
+// ---------- 开始使用（docs/specs/onboarding.md 第 4 节） ----------
+const SETUP_STEPS = ["知识库放在哪", "时区", "用哪个 AI", "向量模型", "关心哪里的新闻", "每天自动跑", "导入对话"];
+let setupState = null, setupStep = 0, setupAi = "", pullTimer = 0, setupStarted = false;
+
+function setupShell(body, actions) {
+  const dots = SETUP_STEPS.map((name, i) => `<span class="${i < setupStep ? "done" : i === setupStep ? "now" : ""}" title="${esc(name)}">${i < setupStep ? "✓" : i + 1}</span>`).join("");
+  $("#setupBox").innerHTML = `<div class="setup-dots">${dots}</div>
+    <h3>${setupStep + 1}. ${esc(SETUP_STEPS[setupStep])}</h3>${body}
+    <div class="row setup-actions">${actions}${setupStep > 0 ? `<button class="link" id="setupBack">上一步</button>` : ""}</div>
+    <div id="setupOut"></div>`;
+  const back = $("#setupBack");
+  if (back) back.addEventListener("click", () => goSetup(setupStep - 1));
+}
+function setupSay(text, ok = true) { $("#setupOut").innerHTML = `<div class="out ${ok ? "good" : "fail"}"><pre>${esc(text)}</pre></div>`; }
+async function setupCall(action, params = {}) {
+  const r = await api(action, params);
+  if (r.error) { setupSay(r.error, false); return null; }
+  return r;
+}
+function goSetup(step) {
+  setupStep = Math.max(0, Math.min(step, SETUP_STEPS.length));
+  store("eia.setupStep", String(setupStep));
+  clearInterval(pullTimer);
+  if (setupStep >= SETUP_STEPS.length) return setupDone();
+  [setupVault, setupTimezone, setupAI, setupEmbed, setupNews, setupSchedule, setupImport][setupStep]();
+}
+async function startSetup() {
+  setupState = await api("setup_state");
+  if (setupState.error) { $("#setupBox").innerHTML = `<div class="empty">${esc(setupState.error)}</div>`; return; }
+  const saved = parseInt(store("eia.setupStep") || "0", 10);
+  goSetup(setupState.vault ? (Number.isFinite(saved) ? saved : 1) : 0);
+}
+
+function setupVault() {
+  const current = $("#vault").value.trim() || setupState.default_vault;
+  setupShell(`<p class="hint">所有东西都放在这个文件夹里，是一堆普通的 Markdown 文件，Obsidian、记事本都能打开。已经有知识库就选它。</p>
+    <div class="row"><input type="text" id="setupPath" value="${esc(current)}" spellcheck="false" style="flex:1 1 320px"></div>
+    <div class="row"><button class="link" id="setupBrowse">换一个文件夹</button></div><div id="setupFolders"></div>`,
+    `<button class="primary" id="setupOk">用这个文件夹</button>`);
+  $("#setupBrowse").addEventListener("click", () => browseFolders($("#setupPath").value));
+  $("#setupOk").addEventListener("click", async () => {
+    const r = await setupCall("setup_vault", { path: $("#setupPath").value });
+    if (!r) return;
+    $("#vault").value = r.path; store("eia.vault", r.path); useVault();
+    setupState = await api("setup_state");
+    goSetup(1);
+  });
+}
+async function browseFolders(path) {
+  const r = await api("setup_folders", { path });
+  if (r.error) return;
+  $("#setupFolders").innerHTML = `<div class="folders"><div class="hint" style="margin:0">${esc(r.path)}</div>
+    ${r.parent ? `<button data-dir="${esc(r.parent)}">⬆ 上一层</button>` : ""}
+    <button data-use="${esc(r.path)}" class="primary">就用这里</button>
+    ${r.folders.map((f) => `<button data-dir="${esc(f.path)}">📁 ${esc(f.name)}${f.vault ? " <span class=\"chip\">知识库</span>" : ""}</button>`).join("")}</div>`;
+  $("#setupFolders").querySelectorAll("[data-dir]").forEach((b) => b.addEventListener("click", () => browseFolders(b.dataset.dir)));
+  $("#setupFolders").querySelectorAll("[data-use]").forEach((b) => b.addEventListener("click", () => {
+    const sep = b.dataset.use.includes("\\") ? "\\" : "/";
+    const chosen = b.dataset.use;
+    $("#setupPath").value = /eia-vault$/.test(chosen) ? chosen : chosen.replace(/[\\/]$/, "") + sep + "eia-vault";
+    $("#setupFolders").innerHTML = "";
+  }));
+}
+
+function setupTimezone() {
+  const now = setupState.vault.timezone || setupState.timezone;
+  setupShell(`<p class="hint">文件名里的日期、每天几点跑都按它算。我们猜你在 <b>${esc(setupState.timezone)}</b>。</p>
+    <div class="row"><select id="setupTz">${setupState.timezones.map((z) => `<option ${z === now ? "selected" : ""}>${esc(z)}</option>`).join("")}</select></div>`,
+    `<button class="primary" id="setupOk">下一步</button>`);
+  $("#setupOk").addEventListener("click", async () => {
+    if (await setupCall("setup_timezone", { timezone: $("#setupTz").value })) goSetup(2);
+  });
+}
+
+function setupAI() {
+  const cards = [...setupState.presets, { id: "none", name: "先不用", note: "导入、搜索、新闻雷达都能用；画像要 AI" }];
+  setupShell(`<p class="hint">写画像、给兴趣起名要用 AI。key 只存在你知识库里的 <code>.env</code> 文件，不会显示出来。</p>
+    <div class="cards">${cards.map((c) => `<button class="card ${c.id === setupAi ? "on" : ""}" data-ai="${esc(c.id)}"><b>${esc(c.name)}</b><span>${esc(c.note || "")}</span></button>`).join("")}</div>
+    <div id="setupAiForm"></div>`, `<button class="primary" id="setupOk" disabled>保存并试一下</button><button class="link" id="setupSkip">先跳过</button>`);
+  $("#setupSkip").addEventListener("click", () => goSetup(3));
+  document.querySelectorAll("[data-ai]").forEach((b) => b.addEventListener("click", () => { setupAi = b.dataset.ai; setupAI(); }));
+  const preset = cards.find((c) => c.id === setupAi);
+  if (!preset) return;
+  $("#setupOk").disabled = false;
+  if (preset.id !== "none") {
+    $("#setupAiForm").innerHTML = `${preset.model ? "" : `<div class="row"><input type="text" id="setupModel" placeholder="模型名（去服务商的文档里查）" style="flex:1 1 260px"></div>`}
+      ${preset.api_key_env ? `<div class="row"><input type="password" id="setupKey" autocomplete="off" placeholder="粘贴 key（${esc(preset.api_key_env)}）" style="flex:1 1 320px">
+      ${preset.key_url ? `<a href="${esc(preset.key_url)}" target="_blank" rel="noopener">去哪拿 key →</a>` : ""}</div>` : ""}`;
+  }
+  $("#setupOk").addEventListener("click", async () => {
+    const model = $("#setupModel"), key = $("#setupKey");
+    const r = await setupCall("setup_ai", { choice: setupAi, model: model ? model.value : "", key: key ? key.value : "" });
+    if (!r) return;
+    if (key) key.value = "";
+    if (!r.llm) return goSetup(3);
+    setupSay("已保存，正在发一个很短的请求试一下……");
+    const t = await api("llm_test");
+    const ok = !t.error && t.exit_code === 0;
+    setupSay(ok ? "通了 ✓" : (t.error || t.stderr || t.stdout || "没通"), ok);
+    if (ok) setTimeout(() => goSetup(3), 800);
+  });
+}
+
+async function setupEmbed() {
+  setupShell(`<p class="hint">向量模型让新闻按意思归组、按兴趣打分。推荐用本机 Ollama 的 bge-m3：不花钱、数据不出电脑。</p><div id="setupOllama"><div class="empty">正在检查本机 Ollama……</div></div>`,
+    `<button class="link" id="setupSkip">先不用，按用词归组</button>`);
+  $("#setupSkip").addEventListener("click", async () => { if (await setupCall("setup_embed", { use: false })) goSetup(4); });
+  const st = await api("setup_state");
+  const drawOllama = async () => {
+    const o = await api("setup_ollama");
+    if (o.error) return;
+    const box = $("#setupOllama");
+    if (!box) return;
+    if (!st.vault.llm) { box.innerHTML = `<p>向量模型挂在 AI 服务下面，上一步没选 AI 服务就先不用。不想花钱，可以回上一步选「本机 Ollama」。</p>`; clearInterval(pullTimer); return; }
+    if (o.has_embed) {
+      clearInterval(pullTimer);
+      box.innerHTML = `<p>✓ 本机 Ollama 里已经有 ${esc(o.model)}。</p><div class="row"><button class="primary" id="setupUse">用它</button></div>`;
+      $("#setupUse").addEventListener("click", async () => { if (await setupCall("setup_embed", { use: true })) goSetup(4); });
+    } else if (o.pull.state === "running") {
+      const pct = o.pull.total ? Math.round((o.pull.completed / o.pull.total) * 100) : 0;
+      box.innerHTML = `<p>正在下载 ${esc(o.model)}：${esc(o.pull.message)} ${pct}%</p><div class="progress"><i style="width:${pct}%"></i></div>`;
+    } else if (o.running) {
+      box.innerHTML = `<p>本机 Ollama 在运行，但还没有 ${esc(o.model)}。${o.pull.state === "failed" ? `<br><span class="err">${esc(o.pull.message)}</span>` : ""}</p>
+        <div class="row"><button class="primary" id="setupPull">下载（${esc(o.size)}）</button></div>`;
+      $("#setupPull").addEventListener("click", async () => { await api("setup_pull"); clearInterval(pullTimer); pullTimer = setInterval(drawOllama, 1500); drawOllama(); });
+    } else {
+      clearInterval(pullTimer);
+      box.innerHTML = `<p>没找到本机 Ollama。可以先去 <a href="https://ollama.com/download" target="_blank" rel="noopener">ollama.com</a> 装一个，装好打开后点「再检查一次」；也可以先不用。</p>
+        <div class="row"><button id="setupRecheck">再检查一次</button></div>`;
+      $("#setupRecheck").addEventListener("click", drawOllama);
+    }
+  };
+  drawOllama();
+}
+
+async function setupNews() {
+  const r = await api("setup_news_options");
+  if (r.error) { setupShell(`<div class="empty">${esc(r.error)}</div>`, ""); return; }
+  let region = r.region;
+  const draw = (keys) => {
+    const on = new Set(keys);
+    setupShell(`<p class="hint">多家媒体都在报的事才算「大事」。地区决定按兴趣搜新闻时搜哪里的，也会勾上那里的本地新闻源。</p>
+      <div class="row"><select id="setupRegion">${r.regions.map((x) => `<option value="${esc(x.code)}" ${x.code === region ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>
+      ${r.groups.map((g) => `<details ${g.sources.some((s) => on.has(s.key)) ? "open" : ""}><summary>${esc(g.name)} <span class="hint" style="margin:0">${g.sources.filter((s) => on.has(s.key)).length}/${g.sources.length}</span></summary>
+        ${g.note ? `<p class="hint">${esc(g.note)}</p>` : ""}<div class="checks">${g.sources.map((s) => `<label><input type="checkbox" value="${esc(s.key)}" ${on.has(s.key) ? "checked" : ""}> ${esc(s.label)}</label>`).join("")}</div></details>`).join("")}`,
+      `<button class="primary" id="setupOk">保存</button><button class="link" id="setupSkip">先跳过</button>`);
+    $("#setupRegion").addEventListener("change", (e) => { region = e.target.value; draw(r.defaults[region] || []); });
+    $("#setupSkip").addEventListener("click", () => goSetup(5));
+    $("#setupOk").addEventListener("click", async () => {
+      const chosen = [...document.querySelectorAll("#setupBox .checks input:checked")].map((x) => x.value);
+      if (await setupCall("setup_news", { region, keys: chosen })) goSetup(5);
+    });
+  };
+  draw(r.using || r.defaults[region] || []);
+}
+
+function setupSchedule() {
+  const win = setupState.platform === "win32";
+  setupShell(win ? `<p class="hint">每天早上 8:00 在后台抓一次新闻、按兴趣挑一遍、更新看板，不弹窗口。错过的时间开机后补跑。</p>`
+    : `<p class="hint">这个系统还不能自动登记。点「看看怎么设」，把显示的那一行加进 crontab 就行。</p>`,
+    `<button class="primary" id="setupOk">${win ? "每天 8:00 自动跑" : "看看怎么设"}</button><button class="link" id="setupSkip">先不用</button>`);
+  $("#setupSkip").addEventListener("click", () => goSetup(6));
+  $("#setupOk").addEventListener("click", async () => {
+    const r = await setupCall("setup_schedule");
+    if (!r) return;
+    if (!r.supported) { setupSay(r.hint); return; }
+    const ok = r.exit_code === 0;
+    setupSay((r.stdout || "").trim() || (ok ? "登记好了" : r.stderr), ok);
+    if (ok) setTimeout(() => goSetup(6), 800);
+  });
+}
+
+async function setupImport() {
+  const r = await api("exports");
+  setupShell(`<p class="hint">把 ChatGPT、Claude、Gemini 的导出包（zip，不用解压）<b>拖到下面的框里</b>，会自动认出是哪家。
+    还没有导出包：ChatGPT 在「设置 → 数据控制 → 导出数据」，Claude 在「设置 → 隐私 → 导出数据」，收到邮件后下载；Gemini 用浏览器插件导出。</p>
+    <div class="drop" id="setupDrop">把导出包拖到这里，或者 <label class="link"><input type="file" id="setupFile" accept=".zip" hidden>选择文件</label></div>
+    ${(r.files || []).length ? `<p class="hint">「下载」文件夹里最近的 zip：</p><div class="row">${r.files.map((f) => `<button data-zip="${esc(f.path)}">${esc(f.name)} <span class="chip">${f.mb} MB</span></button>`).join("")}</div>` : ""}`,
+    `<button class="primary" id="setupOk">完成</button>`);
+  const show = (res) => {
+    if (res.error) return setupSay(res.error, false);
+    const ok = res.exit_code === 0;
+    setupSay(`${res.platform}：${(res.stdout || "").trim().split("\n").slice(-3).join("\n")}${res.stderr ? "\n" + res.stderr : ""}`, ok);
+  };
+  document.querySelectorAll("[data-zip]").forEach((b) => b.addEventListener("click", async () => { setupSay("正在导入……"); show(await api("setup_import", { path: b.dataset.zip })); }));
+  const upload = async (file) => {
+    if (!file) return;
+    setupSay(`正在导入 ${file.name}（${(file.size / 1e6).toFixed(1)} MB）……`);
+    const url = `/upload?name=${encodeURIComponent(file.name)}&vault=${encodeURIComponent($("#vault").value.trim())}`;
+    try {
+      const res = await fetch(url, { method: "POST", headers: { "X-Playground-Token": TOKEN }, body: file });
+      show(await res.json());
+    } catch (err) { setupSay(`上传失败：${err}`, false); }
+  };
+  const drop = $("#setupDrop");
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); upload(e.dataTransfer.files[0]); });
+  $("#setupFile").addEventListener("change", (e) => upload(e.target.files[0]));
+  $("#setupOk").addEventListener("click", () => goSetup(7));
+}
+
+async function setupDone() {
+  store("eia.setupDone", "1");
+  $("#setupBox").innerHTML = `<h3>配好了 ✓</h3><p>正在抓第一批新闻，大约一分钟……</p><div id="setupOut"></div>`;
+  const st = await api("setup_state");
+  if (st.vault && st.vault.headlines) await api("headlines_run", {});
+  $("#setupBox").innerHTML = `<h3>配好了 ✓</h3><p>也可以用 <a href="https://obsidian.md" target="_blank" rel="noopener">Obsidian</a> 打开这个文件夹：<code>${esc($("#vault").value)}</code></p>
+    <p class="hint">接下来可以：到「我」生成你的画像；到「管理」里改任何一步的设置；装浏览器插件每天自动同步对话。</p>
+    <div class="row"><button class="primary" id="setupHome">去看今天的新闻</button></div>`;
+  $("#setupHome").addEventListener("click", () => refreshHome());
+}
+
 const loaded = {};
 function showTab(tab, sub = "") {
   if (!document.getElementById("tab-" + tab)) tab = "home";
@@ -2072,6 +2308,8 @@ $("#vault").addEventListener("keydown", (e) => { if (e.key === "Enter") useVault
 $("#q").addEventListener("keydown", (e) => { if (e.key === "Enter") run("chats_dump"); });
 $("#impPlatform").addEventListener("change", syncThinking);
 
+// 地址后面加 #setup：重新走一遍开始使用
+if (location.hash === "#setup") { store("eia.setupDone", "0"); store("eia.setupStep", "0"); history.replaceState(null, "", "#home"); }
 // 启动时用 --vault 指定了就用它；没指定才用上次打开的
 $("#vault").value = DEFAULT_VAULT || store("eia.vault") || recent()[0] || "";
 if (DEFAULT_VAULT) { const list = [DEFAULT_VAULT, ...recent().filter((x) => x !== DEFAULT_VAULT)].slice(0, 8); store("eia.recent", JSON.stringify(list)); }
