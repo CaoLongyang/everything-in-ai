@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from eia.i18n import mark
+
 
 @dataclass(frozen=True)
 class Region:
@@ -18,14 +20,16 @@ class Region:
 
 
 REGIONS = (
-    Region("CN", "中国大陆", ("Asia/Shanghai", "Asia/Chongqing", "Asia/Urumqi", "Asia/Harbin")),
-    Region("HK", "香港", ("Asia/Hong_Kong",), lang="zh-HK"),
-    Region("TW", "台湾", ("Asia/Taipei",), lang="zh-TW"),
-    Region("MY", "马来西亚", ("Asia/Kuala_Lumpur", "Asia/Kuching"), ("马来西亚",)),
-    Region("SG", "新加坡", ("Asia/Singapore",), ("新加坡",)),
+    Region(
+        "CN", mark("中国大陆"), ("Asia/Shanghai", "Asia/Chongqing", "Asia/Urumqi", "Asia/Harbin")
+    ),
+    Region("HK", mark("香港"), ("Asia/Hong_Kong",), lang="zh-HK"),
+    Region("TW", mark("台湾"), ("Asia/Taipei",), lang="zh-TW"),
+    Region("MY", mark("马来西亚"), ("Asia/Kuala_Lumpur", "Asia/Kuching"), ("马来西亚",)),
+    Region("SG", mark("新加坡"), ("Asia/Singapore",), ("新加坡",)),
     Region(
         "US",
-        "美国",
+        mark("美国"),
         (
             "America/New_York",
             "America/Chicago",
@@ -35,10 +39,10 @@ REGIONS = (
             "America/Anchorage",
         ),
     ),
-    Region("CA", "加拿大", ("America/Toronto", "America/Vancouver", "America/Edmonton")),
-    Region("GB", "英国", ("Europe/London",)),
-    Region("AU", "澳大利亚", ("Australia/",)),
-    Region("", "其他 / 只看国际新闻", ()),
+    Region("CA", mark("加拿大"), ("America/Toronto", "America/Vancouver", "America/Edmonton")),
+    Region("GB", mark("英国"), ("Europe/London",)),
+    Region("AU", mark("澳大利亚"), ("Australia/",)),
+    Region("", mark("其他 / 只看国际新闻"), ()),
 )
 REGION_BY_CODE = {r.code: r for r in REGIONS}
 

@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from eia import llm
 from eia.db import database
 from eia.db.schema import DatabaseError
+from eia.i18n import tr
 from eia.privacy import scrub
 from eia.schema.io import FrontmatterError, atomic_write, parse_text, update_frontmatter
 
@@ -154,7 +155,7 @@ def place_brief(text: str, path: Path, brief: Brief) -> str:
     if starts or ends:
         span = _span(body)
         if span is None:
-            raise ValueError("brief 标记缺失、重复或顺序不对")
+            raise ValueError(tr("brief 标记缺失、重复或顺序不对"))
         return head + body[: span[0]] + block + body[span[1] :]
     newline = "\r\n" if "\r\n" in body else "\n"
     match = _HEADLINE_RE.search(body)
@@ -444,7 +445,7 @@ def split(root: Path, key: str, direction: str, *, now: dt.datetime | None = Non
     now = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
     found = [h for h in rank_mod.load_headlines(root) if h.id == key]
     if not found:
-        raise BriefError(f"找不到这条大事：{key}")
+        raise BriefError(tr("找不到这条大事：{key}", key=key))
     try:
         tz = load_config(root).timezone
     except VaultError:

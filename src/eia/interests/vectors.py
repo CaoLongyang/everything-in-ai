@@ -12,6 +12,7 @@ from pathlib import Path
 from eia import llm
 from eia.db import database
 from eia.db import vectors as vec
+from eia.i18n import tr
 from eia.interests.config import InterestsError
 
 SPACE = "text"
@@ -23,15 +24,20 @@ def embed_client(root: Path, *, require_local: bool = False) -> llm.Client:
         client = llm.get_client(root)
     except llm.LLMConfigError as exc:
         raise InterestsError(
-            f"需要在 llm.embed 配置向量模型（例如本机 Ollama 的 bge-m3）：{exc}"
+            tr("需要在 llm.embed 配置向量模型（例如本机 Ollama 的 bge-m3）：{exc}", exc=exc)
         ) from exc
     endpoint = client.config.embed
     if endpoint is None:
-        raise InterestsError("需要在 llm.embed 配置向量模型（例如本机 Ollama 的 bge-m3）")
+        raise InterestsError(tr("需要在 llm.embed 配置向量模型（例如本机 Ollama 的 bge-m3）"))
     if require_local and not endpoint.is_local:
         raise InterestsError(
-            f"向量模型不在本机（{endpoint.api_base}）。分析对话的第一步必须在本机做，"
-            "否则你说过的所有话都会发出去。请把 llm.embed 配成本机 Ollama"
+            tr(
+                (
+                    "向量模型不在本机（{api_base}）。分析对话的第一步必须在本机做，否则你说过的所有话都会发出去"
+                    "。请把 llm.embed 配成本机 Ollama"
+                ),
+                api_base=endpoint.api_base,
+            )
         )
     return client
 

@@ -42,7 +42,7 @@
 ## docs/adr/：实现中做的决定
 
 每个模块写代码时偏离规格、或规格没写到的决定，按编号记在这里（0001–0015，与上表模块对应：
-0001–0002 是 V0，0003 llm-adapter，0004 headline-radar，0005 scheduler，0006 interest-digest，0007 storage，0008 新闻源扩展，0009 profile，0010 chat-sync，0011 自己的聊天记录只读导出好的文件，0012 看新闻的记录，0013 每天几条大事，0014 兴趣看板，0015 上手门槛）。
+0001–0002 是 V0，0003 llm-adapter，0004 headline-radar，0005 scheduler，0006 interest-digest，0007 storage，0008 新闻源扩展，0009 profile，0010 chat-sync，0011 自己的聊天记录只读导出好的文件，0012 看新闻的记录，0013 每天几条大事，0014 兴趣看板，0015 上手门槛，0016 英文界面）。
 
 ## 其他目录
 
@@ -51,8 +51,8 @@
 | `tasks/` | `todo.md` 进度表，`plan.md` 早期计划 |
 | `src/eia/` | 代码 |
 | `tests/` | 测试 |
-| `scripts/` | `check.py` 全套检查、`playground.py`（等于 `eia app`，开发时用）、`pack_extension.py` 打包上架用的插件 |
-| `docs/demo/` | 网上的只读演示（`scripts/build_demo.py` 生成，全是虚构数据），改了网页要重新生成 |
+| `scripts/` | `check.py` 全套检查、`playground.py`（等于 `eia app`，开发时用）、`pack_extension.py` 打包上架用的插件、`i18n_keys.py` 列出缺的英文翻译 |
+| `docs/demo/` | 网上的只读演示（`scripts/build_demo.py` 生成，全是虚构数据），中文在 `docs/demo/`、英文在 `docs/demo/en/`；改了网页要重新生成 |
 | `docs/store/` | 插件上架的材料（先上 Edge 加载项商店，Chrome 通用）：步骤、商店介绍、给审核的说明、权限理由、隐私说明 |
 | `reports/` | 检查脚本生成的报告（自动生成，不用看） |
 | `exports/` | 你的真实对话导出（私人数据，不提交到 GitHub） |

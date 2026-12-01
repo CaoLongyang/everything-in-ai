@@ -21,6 +21,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from eia.i18n import tr
+
 FOLDER = "\\eia\\"
 TIME_LIMIT = "PT30M"
 _TIME = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
@@ -76,7 +78,9 @@ def parse_times(times: Sequence[str]) -> list[tuple[int, int]]:
     for value in times or ("08:00",):
         match = _TIME.match(value.strip())
         if match is None:
-            raise ScheduleError(f"时间「{value}」看不懂，请写成 08:00 这样的 24 小时制")
+            raise ScheduleError(
+                tr("时间「{value}」看不懂，请写成 08:00 这样的 24 小时制", value=value)
+            )
         parsed.append((int(match.group(1)), int(match.group(2))))
     return sorted(set(parsed))
 
@@ -186,7 +190,9 @@ class WindowsScheduler:
             path.write_bytes(xml.encode("utf-16"))  # schtasks 要求 UTF-16
             result = self._run(["/Create", "/TN", name, "/XML", str(path), "/F"])
         if result.returncode != 0:
-            raise ScheduleError(f"登记失败：{_decode(result.stderr or result.stdout).strip()}")
+            raise ScheduleError(
+                tr("登记失败：{v}", v=_decode(result.stderr or result.stdout).strip())
+            )
         return name
 
     def install_logon(self, job: str, vault: Path, arguments: str, removal: str) -> str:
@@ -198,10 +204,12 @@ class WindowsScheduler:
             path.write_bytes(xml.encode("utf-16"))
             result = self._run(["/Create", "/TN", name, "/XML", str(path), "/F"])
         if result.returncode != 0:
-            raise ScheduleError(f"登记失败：{_decode(result.stderr or result.stdout).strip()}")
+            raise ScheduleError(
+                tr("登记失败：{v}", v=_decode(result.stderr or result.stdout).strip())
+            )
         started = self._run(["/Run", "/TN", name])
         if started.returncode != 0:
-            raise ScheduleError(f"登记好了，但启动失败：{_decode(started.stderr).strip()}")
+            raise ScheduleError(tr("登记好了，但启动失败：{v}", v=_decode(started.stderr).strip()))
         return name
 
     def stop(self, job: str, vault: Path) -> None:
@@ -212,13 +220,15 @@ class WindowsScheduler:
         name = task_name(job, vault)
         result = self._run(["/Delete", "/TN", name, "/F"])
         if result.returncode != 0:
-            raise ScheduleError(f"没有找到这个 vault 的 {job} 定时任务")
+            raise ScheduleError(tr("没有找到这个 vault 的 {job} 定时任务", job=job))
         return name
 
     def tasks(self) -> list[ScheduledTask]:
         result = self._run(["/Query", "/FO", "CSV", "/V"])
         if result.returncode != 0:
-            raise ScheduleError(f"查询失败：{_decode(result.stderr or result.stdout).strip()}")
+            raise ScheduleError(
+                tr("查询失败：{v}", v=_decode(result.stderr or result.stdout).strip())
+            )
         tasks: dict[str, ScheduledTask] = {}
         for row in csv.reader(io.StringIO(_decode(result.stdout))):
             # 列的位置固定（表头随系统语言变）：

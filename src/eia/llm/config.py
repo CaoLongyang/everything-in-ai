@@ -13,6 +13,7 @@ from typing import Any
 
 import yaml
 
+from eia.i18n import tr
 from eia.llm.errors import LLMConfigError
 from eia.schema.vault import CONFIG_NAME, is_vault
 
@@ -70,16 +71,26 @@ def load_llm_config(
 ) -> LLMConfig:
     """读取并校验 llm 配置。require_key=False 时缺 key 不报错（给 eia llm show 用）。"""
     if not is_vault(root):
-        raise LLMConfigError(f"{root} 不是一个 vault（找不到 {CONFIG_NAME}），请先运行 eia init")
+        raise LLMConfigError(
+            tr(
+                "{root} 不是一个 vault（找不到 {CONFIG_NAME}），请先运行 eia init",
+                root=root,
+                CONFIG_NAME=CONFIG_NAME,
+            )
+        )
     try:
         data = yaml.safe_load((root / CONFIG_NAME).read_bytes().decode("utf-8"))
     except (yaml.YAMLError, UnicodeDecodeError) as exc:
-        raise LLMConfigError(f"{CONFIG_NAME} 无法读取：{exc}") from exc
+        raise LLMConfigError(
+            tr("{CONFIG_NAME} 无法读取：{exc}", CONFIG_NAME=CONFIG_NAME, exc=exc)
+        ) from exc
     section = data.get("llm") if isinstance(data, dict) else None
     if section is None:
-        raise LLMConfigError(f"{CONFIG_NAME} 里没有 llm 配置。不会使用任何 AI 服务")
+        raise LLMConfigError(
+            tr("{CONFIG_NAME} 里没有 llm 配置。不会使用任何 AI 服务", CONFIG_NAME=CONFIG_NAME)
+        )
     if not isinstance(section, dict):
-        raise LLMConfigError(f"{CONFIG_NAME} 里的 llm 应该是一组键值")
+        raise LLMConfigError(tr("{CONFIG_NAME} 里的 llm 应该是一组键值", CONFIG_NAME=CONFIG_NAME))
 
     env = _environment(root, environ)
     text = _endpoint(section, "llm", env, require_key=require_key)
@@ -87,12 +98,16 @@ def load_llm_config(
     embed: Endpoint | None = None
     if embed_section is not None:
         if not isinstance(embed_section, dict):
-            raise LLMConfigError(f"{CONFIG_NAME} 里的 llm.embed 应该是一组键值")
+            raise LLMConfigError(
+                tr("{CONFIG_NAME} 里的 llm.embed 应该是一组键值", CONFIG_NAME=CONFIG_NAME)
+            )
         embed = _endpoint(embed_section, "llm.embed", env, require_key=require_key)
         if embed.provider == ANTHROPIC:
             raise LLMConfigError(
-                "llm.embed.provider 不能是 anthropic：Claude 不提供向量模型。"
-                "可以用 openai_compatible，例如本地 Ollama"
+                tr(
+                    "llm.embed.provider 不能是 anthropic：Claude 不提供向量模型。可以"
+                    "用 openai_compatible，例如本地 Ollama"
+                )
             )
     return LLMConfig(
         text=text,
@@ -107,37 +122,62 @@ def _endpoint(
 ) -> Endpoint:
     provider = _text(section, "provider")
     if provider is None:
-        raise LLMConfigError(f"缺少 {where}.provider（可选：{' / '.join(PROVIDERS)}）")
+        raise LLMConfigError(
+            tr("缺少 {where}.provider（可选：{v}）", where=where, v=" / ".join(PROVIDERS))
+        )
     if provider not in PROVIDERS:
         raise LLMConfigError(
-            f"{where}.provider「{provider}」无法识别（可选：{' / '.join(PROVIDERS)}）"
+            tr(
+                "{where}.provider「{provider}」无法识别（可选：{v}）",
+                where=where,
+                provider=provider,
+                v=" / ".join(PROVIDERS),
+            )
         )
     model = _text(section, "model")
     if model is None:
-        raise LLMConfigError(f"缺少 {where}.model（该服务里的模型名）")
+        raise LLMConfigError(tr("缺少 {where}.model（该服务里的模型名）", where=where))
     api_base = _text(section, "api_base")
     if provider == OPENAI_COMPATIBLE and api_base is None:
         raise LLMConfigError(
-            f"缺少 {where}.api_base：openai_compatible 必须写明发给哪个地址，"
-            "例如 https://api.openai.com/v1、https://api.deepseek.com、http://127.0.0.1:11434/v1"
+            tr(
+                (
+                    "缺少 {where}.api_base：openai_compatible 必须写明发给哪个地址，例"
+                    "如 https://api.openai.com/v1、https://api.deepseek.c"
+                    "om、http://127.0.0.1:11434/v1"
+                ),
+                where=where,
+            )
         )
     key_env = _text(section, "api_key_env")
     if key_env is None and provider == ANTHROPIC:
         raise LLMConfigError(
-            f"缺少 {where}.api_key_env（key 所在的环境变量名，如 ANTHROPIC_API_KEY）"
+            tr(
+                ("缺少 {where}.api_key_env（key 所在的环境变量名，如 ANTHROPIC_API_KEY）"),
+                where=where,
+            )
         )
     key = (env.get(key_env) or None) if key_env else None
     if require_key and key_env and not key:
         raise LLMConfigError(
-            f"环境变量 {key_env} 不存在或为空（{where}.api_key_env 指向它）。"
-            f"请设置这个环境变量，或写进 vault 根目录的 {ENV_FILE}"
+            tr(
+                (
+                    "环境变量 {key_env} 不存在或为空（{where}.api_key_env 指向它）。请设置"
+                    "这个环境变量，或写进 vault 根目录的 {ENV_FILE}"
+                ),
+                key_env=key_env,
+                where=where,
+                ENV_FILE=ENV_FILE,
+            )
         )
     max_tokens = section.get("max_tokens", DEFAULT_MAX_TOKENS)
     if isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or max_tokens < 1:
-        raise LLMConfigError(f"{where}.max_tokens 应该是正整数（单次回复最多多少 token）")
+        raise LLMConfigError(
+            tr("{where}.max_tokens 应该是正整数（单次回复最多多少 token）", where=where)
+        )
     extra_body = section.get("extra_body")
     if extra_body is not None and not isinstance(extra_body, dict):
-        raise LLMConfigError(f"{where}.extra_body 应该是一组键值，会原样传给服务商")
+        raise LLMConfigError(tr("{where}.extra_body 应该是一组键值，会原样传给服务商", where=where))
     return Endpoint(provider, model, api_base, key_env, key, max_tokens, extra_body or None)
 
 
@@ -153,9 +193,9 @@ def _number(section: dict[str, Any], name: str, default: float, *, integer: bool
     if value is None:
         return default
     if isinstance(value, bool) or not isinstance(value, int | float) or value < 0:
-        raise LLMConfigError(f"llm.{name} 应该是不小于 0 的数字")
+        raise LLMConfigError(tr("llm.{name} 应该是不小于 0 的数字", name=name))
     if integer and not isinstance(value, int):
-        raise LLMConfigError(f"llm.{name} 应该是整数")
+        raise LLMConfigError(tr("llm.{name} 应该是整数", name=name))
     return value if integer else float(value)
 
 
@@ -172,7 +212,9 @@ def read_env_file(path: Path) -> dict[str, str]:
     try:
         text = path.read_bytes().decode("utf-8-sig")
     except (OSError, UnicodeDecodeError) as exc:
-        raise LLMConfigError(f"{ENV_FILE} 无法读取：{type(exc).__name__}") from exc
+        raise LLMConfigError(
+            tr("{ENV_FILE} 无法读取：{__name__}", ENV_FILE=ENV_FILE, __name__=type(exc).__name__)
+        ) from exc
     result: dict[str, str] = {}
     for line in text.splitlines():
         line = line.strip()

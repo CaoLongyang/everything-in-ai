@@ -10,6 +10,7 @@ import datetime as dt
 import re
 
 from eia.chat.model import Conversation, Message
+from eia.i18n import tr
 
 START = "<!-- eia:conversation:start 这一段由 eia import 生成，重新导入时会被替换 -->"
 END = "<!-- eia:conversation:end -->"
@@ -71,7 +72,7 @@ def replace_block(body: str, conversation: Conversation, tz: dt.tzinfo | None) -
     """只替换两条标记（含标记本身）之间的内容；标记之外逐字节不变。"""
     starts, ends = list(START_RE.finditer(body)), list(END_RE.finditer(body))
     if len(starts) != 1 or len(ends) != 1 or starts[0].start() > ends[0].start():
-        raise MarkerError("对话标记缺失、重复或顺序不对")
+        raise MarkerError(tr("对话标记缺失、重复或顺序不对"))
     start, end = starts[0], ends[0]
     block = render_block(conversation, tz)
     if start.group(0).endswith("\r"):

@@ -38,6 +38,7 @@ where = ["src"]
 [tool.setuptools.package-data]
 "eia.headlines" = ["catalog.yaml"]
 "eia.app" = ["page.html"]
+"eia.i18n" = ["en.json"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

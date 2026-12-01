@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from eia.i18n import tr
 from eia.profile.document import ALIAS_CHARS, ChatLink
 from eia.profile.material import PROFILE_DIR
 from eia.schema.ids import new_id
@@ -115,7 +116,7 @@ def write_list(
         except FileExistsError:
             continue
         return path
-    raise FileExistsError(f"{folder} 里今天的清单太多了")
+    raise FileExistsError(tr("{folder} 里今天的清单太多了", folder=folder))
 
 
 def render_body(

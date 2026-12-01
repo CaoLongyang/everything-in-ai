@@ -16,6 +16,8 @@ from typing import Any
 
 import yaml
 
+from eia.i18n import tr
+
 _FRONTMATTER_RE = re.compile(
     r"\A(﻿?---[ \t]*\r?\n)(.*?)(^---[ \t]*(?:\r?\n|\Z))",
     re.DOTALL | re.MULTILINE,
@@ -80,18 +82,18 @@ def _parse(fm_text: str) -> dict[str, Any]:
     try:
         data = yaml.load(fm_text, Loader=_Loader)
     except yaml.YAMLError as exc:
-        raise FrontmatterError(f"frontmatter 不是合法的 YAML：{exc}") from exc
+        raise FrontmatterError(tr("frontmatter 不是合法的 YAML：{exc}", exc=exc)) from exc
     if data is None:
         return {}
     if not isinstance(data, dict):
-        raise FrontmatterError("frontmatter 必须是 键: 值 的形式")
+        raise FrontmatterError(tr("frontmatter 必须是 键: 值 的形式"))
     return {str(key): value for key, value in data.items()}
 
 
 def parse_text(text: str, path: Path) -> Document:
     match = _FRONTMATTER_RE.match(text)
     if match is None:
-        raise FrontmatterError("缺少 frontmatter（文件必须以 --- 开头的字段块开始）")
+        raise FrontmatterError(tr("缺少 frontmatter（文件必须以 --- 开头的字段块开始）"))
     return Document(path=path, raw=text, meta=_parse(match.group(2)), body=text[match.end() :])
 
 
@@ -99,7 +101,7 @@ def read_document(path: Path) -> Document:
     try:
         text = path.read_bytes().decode("utf-8")
     except UnicodeDecodeError as exc:
-        raise FrontmatterError("文件不是 UTF-8 编码") from exc
+        raise FrontmatterError(tr("文件不是 UTF-8 编码")) from exc
     return parse_text(text, path)
 
 
@@ -120,11 +122,11 @@ def _top_level_spans(fm_text: str) -> dict[str, tuple[int, int]]:
     try:
         node = yaml.compose(fm_text, Loader=yaml.SafeLoader)
     except yaml.YAMLError as exc:
-        raise FrontmatterError(f"frontmatter 不是合法的 YAML：{exc}") from exc
+        raise FrontmatterError(tr("frontmatter 不是合法的 YAML：{exc}", exc=exc)) from exc
     if node is None:
         return {}
     if not isinstance(node, yaml.MappingNode):
-        raise FrontmatterError("frontmatter 必须是 键: 值 的形式")
+        raise FrontmatterError(tr("frontmatter 必须是 键: 值 的形式"))
     spans: dict[str, tuple[int, int]] = {}
     for key_node, value_node in node.value:
         if isinstance(key_node, yaml.ScalarNode):
@@ -140,7 +142,7 @@ def update_frontmatter(raw: str, changes: dict[str, Any]) -> str:
         return raw
     parts = _split(raw)
     if parts is None:
-        raise FrontmatterError("缺少 frontmatter，无法修改字段")
+        raise FrontmatterError(tr("缺少 frontmatter，无法修改字段"))
     opener, fm_text, rest = parts
     newline = "\r\n" if opener.endswith("\r\n") else "\n"
     before = _parse(fm_text)
@@ -165,7 +167,7 @@ def update_frontmatter(raw: str, changes: dict[str, Any]) -> str:
 
     expected = {**before, **changes}
     if _parse(new_fm) != expected:
-        raise FrontmatterError("无法安全地修改 frontmatter（结构过于特殊），文件未改动")
+        raise FrontmatterError(tr("无法安全地修改 frontmatter（结构过于特殊），文件未改动"))
     return opener + new_fm + rest
 
 

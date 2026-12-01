@@ -17,6 +17,7 @@ from typing import Any
 
 from eia import llm
 from eia.headlines.brief import parse_brief
+from eia.i18n import tr
 from eia.interests.config import DIRECTIONS, OTHER, Interest, InterestsError
 from eia.schema.io import FrontmatterError, atomic_write, read_document
 from eia.schema.model import EntryType
@@ -200,13 +201,13 @@ def record(
     url: str = "",
 ) -> Event:
     if action not in ACTIONS:
-        raise RankError(f"没有这个动作：{action}")
+        raise RankError(tr("没有这个动作：{action}", action=action))
     if direction not in (*DIRECTIONS, OTHER):
-        raise RankError(f"没有这个方向：{direction}")
+        raise RankError(tr("没有这个方向：{direction}", direction=direction))
     if action not in (HIDE, RESTORE) and not key.strip():
-        raise RankError("缺少是哪条大事")
+        raise RankError(tr("缺少是哪条大事"))
     if action == READ and (seconds is None or seconds < 0):
-        raise RankError("「读了」要带上读了多少秒")
+        raise RankError(tr("「读了」要带上读了多少秒"))
     event = Event(
         (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC),
         key,

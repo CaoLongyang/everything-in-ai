@@ -6,6 +6,7 @@ import datetime as dt
 from pathlib import Path
 from typing import Any
 
+from eia.i18n import tr
 from eia.schema.ids import chat_id, new_id
 from eia.schema.io import create_new, render_document
 from eia.schema.model import SCHEMA_VERSION, EntryType, Status
@@ -24,7 +25,7 @@ def _type_fields(
 ) -> dict[str, Any]:
     if entry_type == EntryType.chat.value:
         if not platform or not conversation_id:
-            raise VaultError("新建 chat 条目需要 --platform 和 --conversation-id")
+            raise VaultError(tr("新建 chat 条目需要 --platform 和 --conversation-id"))
         return {"platform": platform, "conversation_id": conversation_id}
     if entry_type == EntryType.headline.value:
         return {"sources": [], "independent_count": 0}
@@ -45,7 +46,7 @@ def new_entry(
 ) -> Path:
     """在 vault 里新建条目并返回文件路径。已有文件绝不覆盖。"""
     if not title.strip():
-        raise VaultError("标题不能为空")
+        raise VaultError(tr("标题不能为空"))
     config = load_config(root)
     created = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC).replace(microsecond=0)
     extra = _type_fields(entry_type, created, platform, conversation_id, url)
@@ -71,7 +72,7 @@ def new_entry(
             create_new(path, render_document(meta, f"# {title}\n"))
         except FileExistsError:
             if entry_type == EntryType.chat.value:
-                raise VaultError(f"这个对话已经存在：{path.name}") from None
+                raise VaultError(tr("这个对话已经存在：{name}", name=path.name)) from None
             continue
         return path
-    raise VaultError("无法生成不重复的文件名，请重试")
+    raise VaultError(tr("无法生成不重复的文件名，请重试"))

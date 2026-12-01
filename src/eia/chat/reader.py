@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from eia.chat.render import END_RE, NOTES_HINT, SPEAKERS, START_RE, THINKING_TITLE, USER_LABEL
+from eia.i18n import tr
 from eia.schema.io import FrontmatterError, read_document
 from eia.schema.model import EntryType
 from eia.schema.validate import iter_markdown
@@ -68,7 +69,7 @@ def read_chat(path: Path, tz: dt.tzinfo | None) -> ReadChat:
     body = document.body.replace("\r\n", "\n")
     starts, ends = list(START_RE.finditer(body)), list(END_RE.finditer(body))
     if len(starts) != 1 or len(ends) != 1 or starts[0].start() > ends[0].start():
-        raise ChatReadError("对话标记缺失、重复或顺序不对")
+        raise ChatReadError(tr("对话标记缺失、重复或顺序不对"))
     start, end = starts[0], ends[0]
     meta = document.meta
     return ReadChat(

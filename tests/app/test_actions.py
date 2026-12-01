@@ -48,6 +48,7 @@ EXTRA: dict[str, dict[str, Any]] = {
         },
     },
     "env_set_key": {"name": "TEST_KEY", "value": "secret"},
+    "set_language": {"language": "zh"},
     "interests_layers_save": {"directions": [{"name": "汽车", "topics": [{"name": "汽车生活"}]}]},
     "digest_set_min": {"value": 0.5},
     "digest_rate": {"url": "https://p.example/1", "title": "挑的", "relevant": True, "why": "好"},

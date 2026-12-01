@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from eia import llm
 from eia.chat.reader import ReadChat, Skipped, iter_chats
 from eia.db import history
+from eia.i18n import tr
 from eia.interests.config import (
     OTHER,
     Interest,
@@ -194,7 +195,7 @@ def plan_draft(root: Path, *, max_interests: int = DEFAULT_MAX) -> Plan:
     client = embed_client(root, require_local=True)
     docs, skipped = collect_docs(root)
     if len(docs) < MIN_GROUP_CHATS * 2:
-        raise InterestsError(f"只找到 {len(docs)} 个有内容的对话，太少了，先导入一些对话")
+        raise InterestsError(tr("只找到 {n} 个有内容的对话，太少了，先导入一些对话", n=len(docs)))
     raw = np.asarray(embed_texts(root, client, [_embed_text(doc) for doc in docs]), dtype=float)
     vectors = raw / np.clip(np.linalg.norm(raw, axis=1, keepdims=True), 1e-12, None)
     # 先多分几组（最多兴趣数的两倍），小组和不成主题的组之后会被去掉
@@ -361,12 +362,12 @@ def accept(root: Path) -> list[Interest]:
     """把草稿里勾上的项写进 config.yaml 的 interests 段（整段替换）。"""
     path = root / DRAFT
     if not path.is_file():
-        raise InterestsError("还没有兴趣草稿，先运行 eia interests draft")
+        raise InterestsError(tr("还没有兴趣草稿，先运行 eia interests draft"))
     chosen = [
         item.interest for item in parse_draft(path.read_bytes().decode("utf-8")) if item.checked
     ]
     if not chosen:
-        raise InterestsError("草稿里一项都没勾，没有改动配置")
+        raise InterestsError(tr("草稿里一项都没勾，没有改动配置"))
     if is_layered(root):
         # 已经是两层的写法：同名的话题留在原来的方向下，新的放进「其他」（delta-layers）
         from eia.interests import layers

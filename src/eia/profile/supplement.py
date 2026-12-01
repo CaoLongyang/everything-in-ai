@@ -16,6 +16,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from eia import llm
+from eia.i18n import tr
 from eia.privacy import scrub
 from eia.profile import gaps as gaps_mod
 from eia.profile import interview
@@ -87,7 +88,9 @@ def ensure_supplement(root: Path, *, now: dt.datetime | None = None) -> Path:
 def plan_ask(root: Path, *, now: dt.datetime | None = None) -> AskPlan:
     path = latest_profile(root)
     if path is None:
-        raise ProfileAskError("还没有画像。先运行 eia profile run --yes 生成一份，再来出访谈问题")
+        raise ProfileAskError(
+            tr("还没有画像。先运行 eia profile run --yes 生成一份，再来出访谈问题")
+        )
     body = read_document(path).body
     settings_path = root / PROFILE_DIR / interview.SETTINGS
     settings = (
@@ -200,7 +203,7 @@ def run_ask(root: Path, plan: AskPlan, *, now: dt.datetime | None = None) -> tup
         except FileExistsError:
             continue
         return path, len(questions)
-    raise FileExistsError(f"{folder} 里今天的访谈太多了")
+    raise FileExistsError(tr("{folder} 里今天的访谈太多了", folder=folder))
 
 
 def note_meta(title: str, when: dt.datetime) -> dict[str, object]:

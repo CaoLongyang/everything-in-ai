@@ -13,6 +13,7 @@ from typing import Any
 
 from eia.chat.model import Conversation
 from eia.chat.render import MarkerError, new_body, replace_block
+from eia.i18n import tr
 from eia.schema.ids import chat_id
 from eia.schema.io import (
     FrontmatterError,
@@ -142,7 +143,7 @@ def import_conversations(
             continue
         paths = existing.get((conversation.platform, conversation.conversation_id), [])
         if len(paths) > 1:
-            names = "、".join(path.relative_to(root).as_posix() for path in paths)
+            names = tr("、").join(path.relative_to(root).as_posix() for path in paths)
             result.skipped.append((names, "同一个对话在 vault 里有多个文件，请先删掉多余的"))
             continue
         if not paths:

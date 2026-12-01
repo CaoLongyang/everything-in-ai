@@ -21,6 +21,7 @@ from typing import Any
 
 from eia.headlines.feeds import Item
 from eia.headlines.urls import url_key
+from eia.i18n import tr
 from eia.schema.ids import new_id
 from eia.schema.io import (
     FrontmatterError,
@@ -328,7 +329,7 @@ def _replace_block(
     head = text[: len(text) - len(body)]
     starts, ends = list(_START_RE.finditer(body)), list(_END_RE.finditer(body))
     if len(starts) != 1 or len(ends) != 1 or starts[0].start() > ends[0].start():
-        raise ValueError("headline 标记缺失、重复或顺序不对")
+        raise ValueError(tr("headline 标记缺失、重复或顺序不对"))
     block = render_block(sources, tz)
     if starts[0].group(0).endswith("\r"):
         block = block.replace("\n", "\r\n")
@@ -345,16 +346,16 @@ def split_last(root: Path, path: Path, *, now: dt.datetime, tz: dt.tzinfo | None
         raw = path.read_bytes().decode("utf-8")
         meta = parse_text(raw, path).meta
     except (OSError, UnicodeDecodeError, FrontmatterError) as exc:
-        raise SplitError(f"读不了这条大事：{exc}") from exc
+        raise SplitError(tr("读不了这条大事：{exc}", exc=exc)) from exc
     merges = [m for m in meta.get("merges") or [] if isinstance(m, dict)]
     if not merges:
-        raise SplitError("这条没有按标题并过别的报道，不用拆")
+        raise SplitError(tr("这条没有按标题并过别的报道，不用拆"))
     moving = {url_key(str(u)) for u in merges[-1].get("urls") or []}
     sources = [s for s in meta.get("sources") or [] if isinstance(s, dict)]
     moved = [s for s in sources if url_key(str(s.get("url"))) in moving]
     kept = [s for s in sources if url_key(str(s.get("url"))) not in moving]
     if not moved or not kept:
-        raise SplitError("找不到最后一次并进来的报道，文件没改")
+        raise SplitError(tr("找不到最后一次并进来的报道，文件没改"))
     try:
         text = update_frontmatter(
             raw,
@@ -367,10 +368,10 @@ def split_last(root: Path, path: Path, *, now: dt.datetime, tz: dt.tzinfo | None
         )
         text = _replace_block(text, kept, path, tz)
     except (FrontmatterError, ValueError) as exc:
-        raise SplitError(f"{exc}，文件未改动") from exc
+        raise SplitError(tr("{exc}，文件未改动", exc=exc)) from exc
     result = WriteResult()
     created = _create_from(root, moved, now, tz, False, result)
     if not created:
-        raise SplitError(f"新文件建不了：{result.skipped}")
+        raise SplitError(tr("新文件建不了：{skipped}", skipped=result.skipped))
     atomic_write(path, text)
     return created

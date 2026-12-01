@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from eia.chat.model import Conversation, ExportFormatError, Message, Role
+from eia.i18n import tr
 
 PLATFORM = "gemini"
 UNTITLED = "未命名对话"
@@ -24,28 +25,36 @@ _OLD_FORMAT = "这是旧版插件的导出，没有时间信息，请用新版�
 
 def _time(value: Any, where: str) -> dt.datetime:
     if not isinstance(value, str):
-        raise ExportFormatError(f"{where} 应为 ISO 时间字符串，实际是 {type(value).__name__}")
+        raise ExportFormatError(
+            tr(
+                "{where} 应为 ISO 时间字符串，实际是 {__name__}",
+                where=where,
+                __name__=type(value).__name__,
+            )
+        )
     try:
         parsed = dt.datetime.fromisoformat(value)
     except ValueError as exc:
-        raise ExportFormatError(f"{where} 不是合法的时间：{value}") from exc
+        raise ExportFormatError(
+            tr("{where} 不是合法的时间：{value}", where=where, value=value)
+        ) from exc
     if parsed.tzinfo is None:
-        raise ExportFormatError(f"{where} 缺少时区：{value}")
+        raise ExportFormatError(tr("{where} 缺少时区：{value}", where=where, value=value))
     return parsed.astimezone(dt.UTC).replace(microsecond=0)
 
 
 def _message(raw: Any, where: str) -> Message | None:
     if not isinstance(raw, dict):
-        raise ExportFormatError(f"{where}：每条消息应为一个对象")
+        raise ExportFormatError(tr("{where}：每条消息应为一个对象", where=where))
     if "time" not in raw:
         if "blocks" in raw:
             raise ExportFormatError(_OLD_FORMAT)
-        raise ExportFormatError(f"{where}：缺少字段 time")
+        raise ExportFormatError(tr("{where}：缺少字段 time", where=where))
     sender = raw.get("role")
     role = _ROLES.get(sender) if isinstance(sender, str) else None
     content = raw.get("content")
     if not isinstance(content, str):
-        raise ExportFormatError(f"{where}：content 应为文字")
+        raise ExportFormatError(tr("{where}：content 应为文字", where=where))
     when = _time(raw["time"], f"{where} time")
     text = content.strip()
     if role is None or not text:
@@ -56,11 +65,11 @@ def _message(raw: Any, where: str) -> Message | None:
 def parse_conversation(raw: dict[str, Any], where: str) -> Conversation:
     conversation_id = raw.get("conversationId")
     if not isinstance(conversation_id, str) or not conversation_id:
-        raise ExportFormatError(f"{where}：缺少字段 conversationId")
+        raise ExportFormatError(tr("{where}：缺少字段 conversationId", where=where))
     where = f"{where}（对话 {conversation_id}）"
     raw_messages = raw["messages"]
     if not isinstance(raw_messages, list):
-        raise ExportFormatError(f"{where}：messages 应为列表")
+        raise ExportFormatError(tr("{where}：messages 应为列表", where=where))
     if "createdAt" not in raw and any(isinstance(m, dict) and "blocks" in m for m in raw_messages):
         raise ExportFormatError(_OLD_FORMAT)
     created = _time(raw.get("createdAt"), f"{where} createdAt")
@@ -108,14 +117,16 @@ def report_note(report: dict[str, Any]) -> str | None:
     ]
     if stopped:
         parts.append("导出被手动停止")
-    return "；".join(parts) + "。用插件补导出后再导入一次即可"
+    return tr("；").join(parts) + tr("。用插件补导出后再导入一次即可")
 
 
 def _load(archive: zipfile.ZipFile, name: str, label: str) -> Any:
     try:
         return json.loads(archive.read(name).decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ExportFormatError(f"{label} 中的 {name} 不是合法的 JSON：{exc}") from exc
+        raise ExportFormatError(
+            tr("{label} 中的 {name} 不是合法的 JSON：{exc}", label=label, name=name, exc=exc)
+        ) from exc
 
 
 def read_export(path: Path) -> tuple[list[Conversation], list[str]]:
@@ -123,7 +134,9 @@ def read_export(path: Path) -> tuple[list[Conversation], list[str]]:
     try:
         archive = zipfile.ZipFile(path)
     except (zipfile.BadZipFile, OSError) as exc:
-        raise ExportFormatError(f"{path.name} 无法作为 zip 打开：{exc}。{_HINT}") from exc
+        raise ExportFormatError(
+            tr("{name} 无法作为 zip 打开：{exc}。{_HINT}", name=path.name, exc=exc, _HINT=_HINT)
+        ) from exc
     newest: dict[str, Conversation] = {}
     notes: list[str] = []
     report: str | None = None
@@ -131,7 +144,10 @@ def read_export(path: Path) -> tuple[list[Conversation], list[str]]:
         names = [n for n in archive.namelist() if n.lower().endswith(".json")]
         if any(Path(n).name in ("conversations.json", "conversations-000.json") for n in names):
             raise ExportFormatError(
-                f"{path.name} 像是 ChatGPT 或 Claude 的导出，请用 eia import chatgpt / claude"
+                tr(
+                    ("{name} 像是 ChatGPT 或 Claude 的导出，请用 eia import chatgpt / claude"),
+                    name=path.name,
+                )
             )
         for name in sorted(names):
             data = _load(archive, name, path.name)
@@ -150,9 +166,18 @@ def read_export(path: Path) -> tuple[list[Conversation], list[str]]:
                 if note is not None:
                     report = note
             else:
-                raise ExportFormatError(f"{path.name} 中的 {name} 不是认识的 Gemini 对话。{_HINT}")
+                raise ExportFormatError(
+                    tr(
+                        "{name} 中的 {name2} 不是认识的 Gemini 对话。{_HINT}",
+                        name=path.name,
+                        name2=name,
+                        _HINT=_HINT,
+                    )
+                )
     if not newest:
-        raise ExportFormatError(f"{path.name} 里没有 Gemini 对话。{_HINT}")
+        raise ExportFormatError(
+            tr("{name} 里没有 Gemini 对话。{_HINT}", name=path.name, _HINT=_HINT)
+        )
     if report is not None:
         notes.append(report)
     return list(newest.values()), notes

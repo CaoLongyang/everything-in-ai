@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from eia.i18n import tr
 from eia.profile.extract import Observation
 from eia.profile.synth import (
     ABOUT,
@@ -170,7 +171,7 @@ def write_profile(
         except FileExistsError:
             continue
         return path
-    raise FileExistsError(f"{folder} 里今天的画像太多了")
+    raise FileExistsError(tr("{folder} 里今天的画像太多了", folder=folder))
 
 
 def render_body(

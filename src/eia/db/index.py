@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from eia.db.schema import has_fts
+from eia.i18n import tr
 from eia.schema.io import FrontmatterError, read_document
 from eia.schema.validate import iter_markdown
 
@@ -124,7 +125,7 @@ def search(
     if not query:
         return []
     if not has_fts(conn):
-        raise RuntimeError("这台电脑上的 SQLite 不支持全文搜索（需要 3.34 以上），搜索不可用")
+        raise RuntimeError(tr("这台电脑上的 SQLite 不支持全文搜索（需要 3.34 以上），搜索不可用"))
     type_sql = " AND e.type = ?" if entry_type else ""
     type_args = (entry_type,) if entry_type else ()
     if len(query) >= FTS_MIN_CHARS:

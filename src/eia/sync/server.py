@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from eia.chat.importer import import_conversations
+from eia.i18n import tr
 from eia.sync import store
 from eia.sync.convert import PLATFORMS, SyncFormatError, to_conversation
 
@@ -95,37 +96,39 @@ def make_server(
 
         def _guard(self) -> None:
             if self.client_address[0] != "127.0.0.1":
-                raise _Rejected(HTTPStatus.FORBIDDEN, "只接受本机的请求")
+                raise _Rejected(HTTPStatus.FORBIDDEN, tr("只接受本机的请求"))
             hostname = (self.headers.get("Host") or "").rsplit(":", 1)[0]
             if hostname not in _LOCAL_HOSTS:
-                raise _Rejected(HTTPStatus.FORBIDDEN, "Host 不对")
+                raise _Rejected(HTTPStatus.FORBIDDEN, tr("Host 不对"))
             origin = self.headers.get("Origin") or ""
             if origin.startswith(("http://", "https://")):
-                raise _Rejected(HTTPStatus.FORBIDDEN, "不接受网页发来的请求，只接受插件")
+                raise _Rejected(HTTPStatus.FORBIDDEN, tr("不接受网页发来的请求，只接受插件"))
             if not store.check_token(expected, self.headers.get(TOKEN_HEADER)):
-                raise _Rejected(HTTPStatus.UNAUTHORIZED, "口令不对：用 eia sync token 查看")
+                raise _Rejected(HTTPStatus.UNAUTHORIZED, tr("口令不对：用 eia sync token 查看"))
 
         def _get(self) -> dict[str, Any]:
             if self.path != "/status":
-                raise _Rejected(HTTPStatus.NOT_FOUND, "没有这个地址")
+                raise _Rejected(HTTPStatus.NOT_FOUND, tr("没有这个地址"))
             return {"ok": True, "platforms": list(PLATFORMS)}
 
         def _post(self) -> dict[str, Any]:
             body = self._json()
             platform = body.get("platform")
             if platform not in PLATFORMS:
-                raise _Rejected(HTTPStatus.BAD_REQUEST, f"不认识的平台：{platform!r}")
+                raise _Rejected(
+                    HTTPStatus.BAD_REQUEST, tr("不认识的平台：{platform!r}", platform=platform)
+                )
             if not isinstance(platform, str):
-                raise _Rejected(HTTPStatus.BAD_REQUEST, "platform 应该是字符串")
+                raise _Rejected(HTTPStatus.BAD_REQUEST, tr("platform 应该是字符串"))
             if self.path == "/plan":
                 items = body.get("items")
                 if not isinstance(items, list):
-                    raise _Rejected(HTTPStatus.BAD_REQUEST, "items 应该是列表")
+                    raise _Rejected(HTTPStatus.BAD_REQUEST, tr("items 应该是列表"))
                 need, bad = store.plan(store.known_updates(root, platform), items)
                 return {"need": need, "unreadable": bad}
             if self.path == "/conversation":
                 return self._conversation(platform, body.get("data"))
-            raise _Rejected(HTTPStatus.NOT_FOUND, "没有这个地址")
+            raise _Rejected(HTTPStatus.NOT_FOUND, tr("没有这个地址"))
 
         def _conversation(self, platform: str, data: Any) -> dict[str, Any]:
             label = "（没有编号）"
@@ -156,19 +159,19 @@ def make_server(
             try:
                 length = int(self.headers.get("Content-Length") or "0")
             except ValueError as exc:
-                raise _Rejected(HTTPStatus.BAD_REQUEST, "Content-Length 不对") from exc
+                raise _Rejected(HTTPStatus.BAD_REQUEST, tr("Content-Length 不对")) from exc
             if length > MAX_BYTES:
                 self.close_connection = True
-                raise _Rejected(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "一次最多 20 MB")
+                raise _Rejected(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, tr("一次最多 20 MB"))
             return self.rfile.read(length) if length > 0 else b""
 
         def _json(self) -> dict[str, Any]:
             try:
                 body = json.loads(self._body or b"null")
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-                raise _Rejected(HTTPStatus.BAD_REQUEST, "不是合法的 JSON") from exc
+                raise _Rejected(HTTPStatus.BAD_REQUEST, tr("不是合法的 JSON")) from exc
             if not isinstance(body, dict):
-                raise _Rejected(HTTPStatus.BAD_REQUEST, "应该是一个 JSON 对象")
+                raise _Rejected(HTTPStatus.BAD_REQUEST, tr("应该是一个 JSON 对象"))
             return body
 
         def _reply(self, status: HTTPStatus, payload: dict[str, Any]) -> None:

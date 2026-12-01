@@ -18,6 +18,7 @@ from pydantic import BaseModel
 
 from eia.chat.source import normalize
 from eia.db import database
+from eia.i18n import tr
 from eia.llm import Client, LLMOutputError
 from eia.profile.material import ChatMaterial, Snippet, SnippetKind
 from eia.profile.prompts import CATEGORIES, EXTRACT_SYSTEM
@@ -249,18 +250,18 @@ def _category(value: object) -> Category:
     for name in ("cognition", "interests", "values", "identity"):
         if value == name:
             return name
-    raise ValueError(f"缓存里的类别不认识：{value!r}")
+    raise ValueError(tr("缓存里的类别不认识：{value!r}", value=value))
 
 
 def _kind(value: object) -> ObservationKind:
     for name in ("stated", "inferred", "excerpt"):
         if value == name:
             return name
-    raise ValueError(f"缓存里的观察类型不认识：{value!r}")
+    raise ValueError(tr("缓存里的观察类型不认识：{value!r}", value=value))
 
 
 def _snippet_kind(value: object) -> SnippetKind:
     for name in ("own", "ai", "note", "self"):
         if value == name:
             return name
-    raise ValueError(f"缓存里的原话来源不认识：{value!r}")
+    raise ValueError(tr("缓存里的原话来源不认识：{value!r}", value=value))

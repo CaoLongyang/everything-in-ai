@@ -18,6 +18,7 @@ from pydantic import BaseModel
 
 from eia import llm
 from eia.db import history
+from eia.i18n import tr
 from eia.interests.config import (
     DIRECTIONS,
     OTHER,
@@ -194,8 +195,10 @@ def digest_interests(
     found = saved + _drop_similar(root, auto, saved, client, save=save)
     if not found and required:
         raise InterestsError(
-            "还没有兴趣：先生成画像（eia profile run --yes），画像里的兴趣会自动拿来挑新闻；"
-            "也可以在试用台的兴趣清单里自己选"
+            tr(
+                "还没有兴趣：先生成画像（eia profile run --yes），画像里的兴趣会自动拿来挑新闻；"
+                "也可以在试用台的兴趣清单里自己选"
+            )
         )
     return found
 
@@ -268,7 +271,7 @@ def save(
         names.update(t.name for t in topics)
         kept.append(Direction(direction.name.strip(), direction.description.strip(), topics))
     if not kept and not allow_empty:
-        raise InterestsError("一个方向都没选，没有改动配置")
+        raise InterestsError(tr("一个方向都没选，没有改动配置"))
     data = [d.as_config() for d in kept]
     update_section(root, "interests", data)
     history.record(root, data, source)
@@ -317,7 +320,9 @@ def plan_suggest(root: Path) -> SuggestPlan:
     path = latest_profile(root)
     chapter = _interest_chapter(path) if path else ""
     if not chapter.strip():
-        raise InterestsError("最新的画像里没有「兴趣」一章。先运行 eia profile run --yes 生成画像")
+        raise InterestsError(
+            tr("最新的画像里没有「兴趣」一章。先运行 eia profile run --yes 生成画像")
+        )
     lines = [
         scrub(_FOOTNOTE.sub("", line)).rstrip()
         for line in chapter.split("\n")
@@ -471,7 +476,7 @@ def _parse_suggest(root: Path) -> list[tuple[str, Interest, bool, bool]]:
 def accept_suggest(root: Path) -> list[Direction]:
     """把 suggest.md 里勾上的写进 config.yaml：勾了的大方向、勾了的话题（连同它的方向）。"""
     if not (root / SUGGEST).is_file():
-        raise InterestsError("还没有兴趣建议，先运行 eia interests suggest --yes")
+        raise InterestsError(tr("还没有兴趣建议，先运行 eia interests suggest --yes"))
     chosen: dict[str, list[Interest]] = {}
     for direction, interest, _, checked in _parse_suggest(root):
         if not checked:
@@ -480,7 +485,7 @@ def accept_suggest(root: Path) -> list[Direction]:
         if interest.topic:
             topics.append(interest)
     if not chosen:
-        raise InterestsError("建议里一项都没勾，没有改动配置")
+        raise InterestsError(tr("建议里一项都没勾，没有改动配置"))
     return save(
         root, [Direction(name, "", tuple(t)) for name, t in chosen.items()], source="suggest"
     )

@@ -35,6 +35,7 @@ from eia.headlines.rank import (
     Ranked,
 )
 from eia.headlines.urls import url_key
+from eia.i18n import tr
 from eia.interests.config import DIRECTIONS, OTHER, Interest, InterestsError
 from eia.schema.ids import new_id
 from eia.schema.io import (
@@ -593,7 +594,7 @@ def write_liked(
     if month is None:
         month = now.astimezone(tz).strftime("%Y-%m")
     if not _MONTH.match(month):
-        raise ReadingError(f"月份要写成 2026-11 这样：{month}")
+        raise ReadingError(tr("月份要写成 2026-11 这样：{month}", month=month))
     year, number = (int(x) for x in month.split("-"))
     end = _bounds((year, number), tz)[1]
     signals = report(root, now=min(now, end), client=client, save=True).signals

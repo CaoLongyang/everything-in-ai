@@ -22,6 +22,7 @@ from eia.headlines.config import (
 from eia.headlines.feeds import FeedError, Item, download, fetch_feed
 from eia.headlines.store import load_items, load_vectors, merge_items, save_items, save_vectors
 from eia.headlines.writer import Embed, WriteResult, publishers, write_groups
+from eia.i18n import tr
 from eia.schema.vault import load_config
 
 Fetcher = Callable[[str], bytes]
@@ -144,7 +145,7 @@ def all_feeds(root: Path, config: HeadlinesConfig) -> tuple[Feed, ...]:
     feeds = config.feeds + interest_feeds(root, config)
     if not feeds:
         raise HeadlinesConfigError(
-            "没有可抓的源：headlines.feeds 是空的，按兴趣搜索也没有兴趣可搜（先确认兴趣清单）"
+            tr("没有可抓的源：headlines.feeds 是空的，按兴趣搜索也没有兴趣可搜（先确认兴趣清单）")
         )
     return feeds
 

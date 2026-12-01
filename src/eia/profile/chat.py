@@ -19,6 +19,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from eia import llm
+from eia.i18n import tr
 from eia.profile import gaps as gaps_mod
 from eia.profile import interview
 from eia.profile.material import ANSWER_MARK, PROFILE_DIR
@@ -112,7 +113,7 @@ class ChatSession:
     def answer(self, text: str) -> Turn:
         """你回答了当前这一题（或者说了「换个话题」「先到这」之类）。"""
         if self.ended or not self.items:
-            raise RuntimeError("聊天已经结束了")
+            raise RuntimeError(tr("聊天已经结束了"))
         current = self.items[-1]
         said = text.strip()
         command = _command(said)
@@ -262,7 +263,7 @@ class ChatSession:
             if not candidate.exists():
                 self.path = candidate
                 return candidate
-        raise FileExistsError(f"{folder} 里今天的聊天太多了")
+        raise FileExistsError(tr("{folder} 里今天的聊天太多了", folder=folder))
 
     def _save(self) -> Path | None:
         """把整次聊天写进文件：第一次答题时新建，之后整份重写（只写答过的题）。"""

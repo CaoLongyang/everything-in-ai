@@ -24,7 +24,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 import yaml
 
+from eia import i18n
 from eia.headlines.regions import REGION_BY_CODE, REGIONS, Region, guess_region
+from eia.i18n import mark, tr
 from eia.schema.configedit import update_section
 from eia.schema.io import atomic_write
 from eia.schema.vault import CONFIG_NAME, init_vault, is_vault
@@ -32,7 +34,7 @@ from eia.schema.vault import CONFIG_NAME, init_vault, is_vault
 ENV_FILE = ".env"
 OLLAMA = "http://127.0.0.1:11434"
 EMBED_MODEL = "bge-m3"
-EMBED_SIZE = "约 1.2 GB"
+EMBED_SIZE = mark("约 1.2 GB")
 _ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
@@ -59,10 +61,10 @@ def open_vault(path: str) -> VaultResult:
     """已经是知识库就直接用；没有就建（已有的文件不会被改动）。"""
     text = path.strip().strip('"')
     if not text:
-        raise SetupError("请填一个文件夹")
+        raise SetupError(tr("请填一个文件夹"))
     root = Path(text).expanduser()
     if root.exists() and not root.is_dir():
-        raise SetupError(f"{root} 是一个文件，不是文件夹")
+        raise SetupError(tr("{root} 是一个文件，不是文件夹", root=root))
     if is_vault(root):
         return VaultResult(str(root.resolve()), False)
     init_vault(root)
@@ -187,7 +189,7 @@ def timezones() -> list[str]:
 
 def set_timezone(root: Path, name: str) -> None:
     if not _valid(name):
-        raise SetupError(f"不认识这个时区：{name}")
+        raise SetupError(tr("不认识这个时区：{name}", name=name))
     update_section(root, "timezone", name)
 
 
@@ -198,7 +200,7 @@ PROVIDER_PRESETS: list[dict[str, Any]] = [
     {
         "id": "deepseek",
         "name": "DeepSeek",
-        "note": "便宜，中文好（推荐）",
+        "note": mark("便宜，中文好（推荐）"),
         "provider": "openai_compatible",
         "model": "deepseek-v4-flash",
         "api_base": "https://api.deepseek.com",
@@ -209,7 +211,7 @@ PROVIDER_PRESETS: list[dict[str, Any]] = [
     {
         "id": "claude",
         "name": "Claude",
-        "note": "Anthropic 的模型",
+        "note": mark("Anthropic 的模型"),
         "provider": "anthropic",
         "model": "claude-haiku-5-5",
         "api_base": "",
@@ -219,7 +221,7 @@ PROVIDER_PRESETS: list[dict[str, Any]] = [
     {
         "id": "openai",
         "name": "OpenAI",
-        "note": "模型名要自己填",
+        "note": mark("模型名要自己填"),
         "provider": "openai_compatible",
         "model": "",
         "api_base": "https://api.openai.com/v1",
@@ -228,8 +230,8 @@ PROVIDER_PRESETS: list[dict[str, Any]] = [
     },
     {
         "id": "qwen",
-        "name": "通义千问",
-        "note": "模型名要自己填",
+        "name": mark("通义千问"),
+        "note": mark("模型名要自己填"),
         "provider": "openai_compatible",
         "model": "",
         "api_base": "https://dashscope.aliyuncs.com/compatible-mode/v1",
@@ -239,7 +241,7 @@ PROVIDER_PRESETS: list[dict[str, Any]] = [
     {
         "id": "kimi",
         "name": "Kimi",
-        "note": "模型名要自己填",
+        "note": mark("模型名要自己填"),
         "provider": "openai_compatible",
         "model": "",
         "api_base": "https://api.moonshot.cn/v1",
@@ -248,8 +250,8 @@ PROVIDER_PRESETS: list[dict[str, Any]] = [
     },
     {
         "id": "ollama",
-        "name": "本机 Ollama",
-        "note": "不花钱、不出电脑，但写画像效果差很多",
+        "name": mark("本机 Ollama"),
+        "note": mark("不花钱、不出电脑，但写画像效果差很多"),
         "provider": "openai_compatible",
         "model": "",
         "api_base": f"{OLLAMA}/v1",
@@ -258,6 +260,13 @@ PROVIDER_PRESETS: list[dict[str, Any]] = [
     },
 ]
 PRESETS = {p["id"]: p for p in PROVIDER_PRESETS}
+
+
+def presets() -> list[dict[str, Any]]:
+    """给网页看的 AI 服务列表：名字和说明按当前语言。"""
+    return [{**p, "name": tr(p["name"]), "note": tr(p["note"])} for p in PROVIDER_PRESETS]
+
+
 NONE = "none"
 
 
@@ -280,10 +289,10 @@ def save_ai(
         return {"llm": False}
     preset = PRESETS.get(choice)
     if preset is None:
-        raise SetupError(f"没有这个选项：{choice}")
+        raise SetupError(tr("没有这个选项：{choice}", choice=choice))
     model = model.strip() or preset["model"]
     if not model:
-        raise SetupError(f"{preset['name']} 要填模型名（去服务商的文档里查）")
+        raise SetupError(tr("{name} 要填模型名（去服务商的文档里查）", name=preset["name"]))
     old = _load(root).get("llm")
     old = old if isinstance(old, dict) else {}
     section: dict[str, Any] = {"provider": preset["provider"], "model": model}
@@ -303,7 +312,7 @@ def save_ai(
     update_section(root, "llm", section)
     if key.strip():
         if not preset["api_key_env"]:
-            raise SetupError(f"{preset['name']} 不用 key")
+            raise SetupError(tr("{name} 不用 key", name=preset["name"]))
         write_env_key(root, preset["api_key_env"], key)
     return {"llm": True, "key_env": preset["api_key_env"], "has_key": has_env_key(root, preset)}
 
@@ -319,9 +328,9 @@ def write_env_key(root: Path, name: str, value: str) -> None:
     """把 key 写进 vault 的 .env（同名的旧行换掉）。值不回传、不打印。"""
     value = value.strip()
     if not _ENV_NAME.match(name):
-        raise SetupError("环境变量名只能用字母、数字和下划线，例如 DEEPSEEK_API_KEY")
+        raise SetupError(tr("环境变量名只能用字母、数字和下划线，例如 DEEPSEEK_API_KEY"))
     if not value or "\n" in value or "\r" in value:
-        raise SetupError("key 不能为空，也不能有换行")
+        raise SetupError(tr("key 不能为空，也不能有换行"))
     env = root / ENV_FILE
     lines = env.read_bytes().decode("utf-8-sig").splitlines() if env.is_file() else []
     kept = [
@@ -384,15 +393,16 @@ def start_pull(fetch: Fetch = _fetch, *, wait: bool = False) -> Pull:
     with _PULL_LOCK:
         if _PULL.state == "running":
             return Pull(_PULL.state, _PULL.completed, _PULL.total, _PULL.message)
-        _PULL.state, _PULL.completed, _PULL.total, _PULL.message = "running", 0, 0, "开始下载"
-    thread = threading.Thread(target=_pull, args=(fetch,), daemon=True)
+        _PULL.state, _PULL.completed, _PULL.total, _PULL.message = "running", 0, 0, tr("开始下载")
+    thread = threading.Thread(target=_pull, args=(fetch, i18n.current()), daemon=True)
     thread.start()
     if wait:
         thread.join()
     return pull_progress()
 
 
-def _pull(fetch: Fetch) -> None:
+def _pull(fetch: Fetch, language: str = i18n.DEFAULT) -> None:
+    i18n.use(language)  # 新线程不带请求的语言
     body = json.dumps({"model": EMBED_MODEL, "stream": True}).encode("utf-8")
     try:
         with fetch(f"{OLLAMA}/api/pull", body, 3600) as response:
@@ -407,10 +417,10 @@ def _pull(fetch: Fetch) -> None:
                     _PULL.completed = int(line.get("completed") or _PULL.completed)
     except (OSError, urllib.error.URLError, ValueError) as exc:
         with _PULL_LOCK:
-            _PULL.state, _PULL.message = "failed", f"下载失败：{exc}"
+            _PULL.state, _PULL.message = "failed", tr("下载失败：{exc}", exc=exc)
         return
     with _PULL_LOCK:
-        _PULL.state, _PULL.message = "done", "下载好了"
+        _PULL.state, _PULL.message = "done", tr("下载好了")
 
 
 def save_embed(root: Path, use: bool) -> dict[str, Any]:
@@ -422,7 +432,9 @@ def save_embed(root: Path, use: bool) -> dict[str, Any]:
     llm_section = data.get("llm")
     if use:
         if not isinstance(llm_section, dict):
-            raise SetupError("向量模型要先在上一步选一个 AI 服务（不想花钱可以选「本机 Ollama」）")
+            raise SetupError(
+                tr("向量模型要先在上一步选一个 AI 服务（不想花钱可以选「本机 Ollama」）")
+            )
         llm_section["embed"] = {
             "provider": "openai_compatible",
             "model": EMBED_MODEL,
@@ -490,13 +502,14 @@ def news_options(root: Path, zone: str = "") -> dict[str, Any]:
     )
     return {
         "region": region.code,
-        "regions": [{"code": r.code, "name": r.name} for r in REGIONS],
+        "regions": [{"code": r.code, "name": tr(r.name)} for r in REGIONS],
         "defaults": {r.code: default_keys(r) for r in REGIONS},
         "using": using,
         "groups": [
             {
-                "name": name,
-                "note": note,
+                "name": tr(name),
+                "note": tr(note) if note else note,
+                "key": name,
                 "sources": [{"key": k, "label": label} for k, label, _ in s],
             }
             for name, note, s in _catalog()
@@ -521,12 +534,12 @@ def save_news(root: Path, region_code: str, keys: list[str] | None = None) -> di
     """
     region = REGION_BY_CODE.get(region_code)
     if region is None:
-        raise SetupError(f"没有这个地区：{region_code}")
+        raise SetupError(tr("没有这个地区：{region_code}", region_code=region_code))
     chosen = keys if keys is not None else default_keys(region)
     by_key = {k: config for _, _, sources in _catalog() for k, _, config in sources}
     feeds = [by_key[k] for k in dict.fromkeys(chosen) if k in by_key]
     if not feeds:
-        raise SetupError("至少选一个新闻源")
+        raise SetupError(tr("至少选一个新闻源"))
     data = _load(root)
     old = data.get("headlines")
     section: dict[str, Any] = dict(old) if isinstance(old, dict) else {}

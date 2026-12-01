@@ -20,6 +20,7 @@ from eia.headlines.feeds import Item
 from eia.headlines.run import item_vectors
 from eia.headlines.store import load_items
 from eia.headlines.urls import url_key
+from eia.i18n import tr
 from eia.interests.config import (
     OTHER,
     DigestConfig,
@@ -110,7 +111,7 @@ def run_digest(
     ]
     result = DigestResult(candidates=len(recent))
     if not recent:
-        raise InterestsError("最近没有报道可以挑。先运行 eia headlines run 抓取新闻")
+        raise InterestsError(tr("最近没有报道可以挑。先运行 eia headlines run 抓取新闻"))
 
     picks, dropped_feedback, dropped_exclude = score_items(
         root,
@@ -312,7 +313,9 @@ def calibrate(
         if item.published >= now - dt.timedelta(days=days)
     ]
     if not items:
-        raise InterestsError(f"最近 {days} 天没有报道。先运行 eia headlines run 抓取新闻")
+        raise InterestsError(
+            tr("最近 {days} 天没有报道。先运行 eia headlines run 抓取新闻", days=days)
+        )
     everything = DigestConfig(min_score=1e-9)  # 不设门槛：每篇都要分数
     picks, _, _ = score_items(root, client, items, interests, [], everything, save=False)
     scores = np.asarray([p.score for p in picks], dtype=float)
@@ -362,7 +365,7 @@ def suggest_threshold(
 def set_min_score(root: Path, value: float) -> None:
     """只改 digest.min_score，digest 段的其他设置不变。"""
     if not 0 < value <= 1:
-        raise InterestsError("门槛应该在 0 到 1 之间")
+        raise InterestsError(tr("门槛应该在 0 到 1 之间"))
     section = load_digest_section(root)
     section["min_score"] = round(value, 3)
     update_section(root, "digest", section)
@@ -401,7 +404,9 @@ def _write(
         head = text[: len(text) - len(body)]
         starts, ends = list(_START_RE.finditer(body)), list(_END_RE.finditer(body))
         if len(starts) != 1 or len(ends) != 1 or starts[0].start() > ends[0].start():
-            raise InterestsError(f"{existing.name} 里的 digest 标记缺失或重复，没有改动它")
+            raise InterestsError(
+                tr("{name} 里的 digest 标记缺失或重复，没有改动它", name=existing.name)
+            )
         new_body = body[: starts[0].start()] + block + body[ends[0].end() :]
         atomic_write(existing, head + new_body)
         return existing.relative_to(root).as_posix(), False

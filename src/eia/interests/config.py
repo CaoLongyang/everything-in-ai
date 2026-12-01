@@ -14,6 +14,7 @@ from typing import Any
 
 import yaml
 
+from eia.i18n import mark, tr
 from eia.schema.vault import CONFIG_NAME, is_vault
 
 
@@ -45,31 +46,31 @@ class Interest:
         return data
 
 
-OTHER = "其他"
+OTHER = mark("其他")
 
 # 固定的大方向（interest-digest.delta-layers.md 第 2 节）
 DIRECTIONS: tuple[str, ...] = (
-    "科技",
-    "AI",
-    "编程",
-    "理财",
-    "商业",
-    "时事",
-    "国际",
-    "科学",
-    "健康",
-    "体育",
-    "游戏",
-    "音乐",
-    "影视",
-    "读书",
-    "历史",
-    "哲学",
-    "宗教信仰",
-    "教育",
-    "旅行",
-    "汽车",
-    "美食",
+    mark("科技"),
+    mark("AI"),
+    mark("编程"),
+    mark("理财"),
+    mark("商业"),
+    mark("时事"),
+    mark("国际"),
+    mark("科学"),
+    mark("健康"),
+    mark("体育"),
+    mark("游戏"),
+    mark("音乐"),
+    mark("影视"),
+    mark("读书"),
+    mark("历史"),
+    mark("哲学"),
+    mark("宗教信仰"),
+    mark("教育"),
+    mark("旅行"),
+    mark("汽车"),
+    mark("美食"),
 )
 
 
@@ -119,11 +120,19 @@ class DigestConfig:
 
 def _section(root: Path, key: str) -> Any:
     if not is_vault(root):
-        raise InterestsError(f"{root} 不是一个 vault（找不到 {CONFIG_NAME}），请先运行 eia init")
+        raise InterestsError(
+            tr(
+                "{root} 不是一个 vault（找不到 {CONFIG_NAME}），请先运行 eia init",
+                root=root,
+                CONFIG_NAME=CONFIG_NAME,
+            )
+        )
     try:
         data = yaml.safe_load((root / CONFIG_NAME).read_bytes().decode("utf-8"))
     except (yaml.YAMLError, UnicodeDecodeError) as exc:
-        raise InterestsError(f"{CONFIG_NAME} 无法读取：{exc}") from exc
+        raise InterestsError(
+            tr("{CONFIG_NAME} 无法读取：{exc}", CONFIG_NAME=CONFIG_NAME, exc=exc)
+        ) from exc
     return data.get(key) if isinstance(data, dict) else None
 
 
@@ -147,17 +156,23 @@ def load_directions(root: Path) -> list[Direction]:
     if section is None:
         return []
     if not isinstance(section, list):
-        raise InterestsError("config.yaml 里的 interests 应该是一个列表")
+        raise InterestsError(tr("config.yaml 里的 interests 应该是一个列表"))
     directions: list[Direction] = []
     loose: list[Interest] = []
     for index, item in enumerate(section, start=1):
         if isinstance(item, dict) and "topics" in item:
             name = str(item.get("name") or "").strip()
             if not name:
-                raise InterestsError(f"interests 第 {index} 项缺少 name")
+                raise InterestsError(tr("interests 第 {index} 项缺少 name", index=index))
             raw = item.get("topics") or []
             if not isinstance(raw, list):
-                raise InterestsError(f"interests 第 {index} 项（{name}）的 topics 应该是一个列表")
+                raise InterestsError(
+                    tr(
+                        "interests 第 {index} 项（{name}）的 topics 应该是一个列表",
+                        index=index,
+                        name=name,
+                    )
+                )
             topics = tuple(
                 _topic(t, f"{name} 的第 {n} 个话题", name) for n, t in enumerate(raw, start=1)
             )
@@ -182,7 +197,7 @@ def _topic(item: Any, where: str, direction: str) -> Interest:
     if isinstance(item, str) and item.strip():
         return Interest(item.strip(), direction=direction)
     if not isinstance(item, dict) or not str(item.get("name") or "").strip():
-        raise InterestsError(f"interests {where}缺少 name")
+        raise InterestsError(tr("interests {where}缺少 name", where=where))
     return Interest(
         name=str(item["name"]).strip(),
         description=str(item.get("description") or "").strip(),
@@ -196,22 +211,22 @@ def load_digest_section(root: Path) -> dict[str, Any]:
     """digest 段原样的一份拷贝（没有就是空的）。"""
     section = _section(root, "digest") or {}
     if not isinstance(section, dict):
-        raise InterestsError("config.yaml 里的 digest 应该是一组键值")
+        raise InterestsError(tr("config.yaml 里的 digest 应该是一组键值"))
     return dict(section)
 
 
 def load_digest_config(root: Path) -> DigestConfig:
     section = _section(root, "digest") or {}
     if not isinstance(section, dict):
-        raise InterestsError("config.yaml 里的 digest 应该是一组键值")
+        raise InterestsError(tr("config.yaml 里的 digest 应该是一组键值"))
     defaults = DigestConfig()
     min_score = _number(section, "min_score", defaults.min_score)
     if not 0 < min_score <= 1:
-        raise InterestsError("digest.min_score 应该在 0 到 1 之间")
+        raise InterestsError(tr("digest.min_score 应该在 0 到 1 之间"))
     per_interest = int(_number(section, "per_interest", defaults.per_interest))
     max_items = int(_number(section, "max_items", defaults.max_items))
     if per_interest < 1 or max_items < 1:
-        raise InterestsError("digest.per_interest 和 digest.max_items 至少是 1")
+        raise InterestsError(tr("digest.per_interest 和 digest.max_items 至少是 1"))
     return DigestConfig(min_score, per_interest, max_items, split_terms(section.get("skip")))
 
 
@@ -220,5 +235,5 @@ def _number(section: dict[str, Any], name: str, default: float) -> float:
     if value is None:
         return default
     if isinstance(value, bool) or not isinstance(value, int | float):
-        raise InterestsError(f"digest.{name} 应该是数字")
+        raise InterestsError(tr("digest.{name} 应该是数字", name=name))
     return float(value)

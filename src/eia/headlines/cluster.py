@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from eia.headlines.feeds import Item
+from eia.i18n import tr
 
 if TYPE_CHECKING:  # numpy 在函数里才导入：没装 [news] 的人也能正常使用 eia 的其他命令
     import numpy as np
@@ -34,7 +35,7 @@ def cluster_by_vectors(
     import numpy as np
 
     if len(items) != len(vectors):
-        raise ValueError("报道数量和向量数量不一致")
+        raise ValueError(tr("报道数量和向量数量不一致"))
     groups: list[list[Item]] = []
     sums: list[np.ndarray] = []
     centroids = np.zeros((0, 0))

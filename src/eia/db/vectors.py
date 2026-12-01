@@ -6,6 +6,8 @@ import sqlite3
 from array import array
 from collections.abc import Iterable, Mapping, Sequence
 
+from eia.i18n import tr
+
 
 def _pack(vector: Sequence[float]) -> bytes:
     return array("f", vector).tobytes()
@@ -44,7 +46,7 @@ def put(
 ) -> None:
     dims = {len(v) for v in vectors.values()}
     if len(dims) > 1:
-        raise ValueError("同一个模型返回了不同维度的向量")
+        raise ValueError(tr("同一个模型返回了不同维度的向量"))
     conn.executemany(
         "INSERT OR REPLACE INTO vectors (model, space, key, dim, data) VALUES (?, ?, ?, ?, ?)",
         [(model, space, key, len(v), _pack(v)) for key, v in vectors.items()],

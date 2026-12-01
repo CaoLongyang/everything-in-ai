@@ -14,6 +14,7 @@ from typing import Any
 
 import yaml
 
+from eia.i18n import tr
 from eia.schema.vault import CONFIG_NAME, is_vault
 
 EMBED = "embed"
@@ -90,45 +91,61 @@ class HeadlinesConfig:
 def load_headlines_config(root: Path) -> HeadlinesConfig:
     if not is_vault(root):
         raise HeadlinesConfigError(
-            f"{root} 不是一个 vault（找不到 {CONFIG_NAME}），请先运行 eia init"
+            tr(
+                "{root} 不是一个 vault（找不到 {CONFIG_NAME}），请先运行 eia init",
+                root=root,
+                CONFIG_NAME=CONFIG_NAME,
+            )
         )
     try:
         data = yaml.safe_load((root / CONFIG_NAME).read_bytes().decode("utf-8"))
     except (yaml.YAMLError, UnicodeDecodeError) as exc:
-        raise HeadlinesConfigError(f"{CONFIG_NAME} 无法读取：{exc}") from exc
+        raise HeadlinesConfigError(
+            tr("{CONFIG_NAME} 无法读取：{exc}", CONFIG_NAME=CONFIG_NAME, exc=exc)
+        ) from exc
     section = data.get("headlines") if isinstance(data, dict) else None
     if section is None:
         raise HeadlinesConfigError(
-            f"{CONFIG_NAME} 里没有 headlines 配置。不会访问任何新闻源（模板见 eia init 生成的注释）"
+            tr(
+                (
+                    "{CONFIG_NAME} 里没有 headlines 配置。不会访问任何新闻源（模板见 eia i"
+                    "nit 生成的注释）"
+                ),
+                CONFIG_NAME=CONFIG_NAME,
+            )
         )
     if not isinstance(section, dict):
-        raise HeadlinesConfigError(f"{CONFIG_NAME} 里的 headlines 应该是一组键值")
+        raise HeadlinesConfigError(
+            tr("{CONFIG_NAME} 里的 headlines 应该是一组键值", CONFIG_NAME=CONFIG_NAME)
+        )
 
     cluster = str(section.get("cluster") or EMBED)
     if cluster not in DEFAULT_SIMILARITY:
         raise HeadlinesConfigError(
-            f"headlines.cluster「{cluster}」无法识别（可选：embed / lexical）"
+            tr(("headlines.cluster「{cluster}」无法识别（可选：embed / lexical）"), cluster=cluster)
         )
     similarity = _number(section, "similarity", DEFAULT_SIMILARITY[cluster])
     if not 0 < similarity <= 1:
-        raise HeadlinesConfigError("headlines.similarity 应该在 0 到 1 之间")
+        raise HeadlinesConfigError(tr("headlines.similarity 应该在 0 到 1 之间"))
     min_sources = _number(section, "min_sources", 3)
     if min_sources < 1 or min_sources != int(min_sources):
-        raise HeadlinesConfigError("headlines.min_sources 应该是不小于 1 的整数")
+        raise HeadlinesConfigError(tr("headlines.min_sources 应该是不小于 1 的整数"))
     window = _number(section, "window_hours", 36)
     if window <= 0:
-        raise HeadlinesConfigError("headlines.window_hours 应该大于 0")
+        raise HeadlinesConfigError(tr("headlines.window_hours 应该大于 0"))
     newsnow = str(section.get("newsnow") or DEFAULT_NEWSNOW).strip().rstrip("/")
     if not newsnow.startswith(("http://", "https://")):
-        raise HeadlinesConfigError("headlines.newsnow 应该是 http(s) 地址")
+        raise HeadlinesConfigError(tr("headlines.newsnow 应该是 http(s) 地址"))
     search = _interest_search(section.get("interest_search"), data.get("timezone"))
     feeds = _feeds(section.get("feeds"), window=window, newsnow=newsnow, searching=bool(search))
     daily = _number(section, "daily", DAILY)
     if not 0 <= daily <= MAX_DAILY or daily != int(daily):
-        raise HeadlinesConfigError(f"headlines.daily 应该是 0 到 {MAX_DAILY} 的整数")
+        raise HeadlinesConfigError(
+            tr("headlines.daily 应该是 0 到 {MAX_DAILY} 的整数", MAX_DAILY=MAX_DAILY)
+        )
     brief = section.get("brief", False)
     if not isinstance(brief, bool):
-        raise HeadlinesConfigError("headlines.brief 应该是 true 或 false")
+        raise HeadlinesConfigError(tr("headlines.brief 应该是 true 或 false"))
     return HeadlinesConfig(
         feeds, int(min_sources), window, cluster, similarity, search, int(daily), brief
     )
@@ -138,7 +155,9 @@ def _interest_search(value: Any, zone: Any = None) -> InterestSearch | None:
     if value is None or value is False:
         return None
     if not isinstance(value, dict):
-        raise HeadlinesConfigError("headlines.interest_search 应该写成 enabled: true 这样的键值")
+        raise HeadlinesConfigError(
+            tr("headlines.interest_search 应该写成 enabled: true 这样的键值")
+        )
     if not value.get("enabled"):
         return None
     from eia.headlines.regions import guess_region
@@ -156,9 +175,9 @@ def _feeds(value: Any, *, window: float, newsnow: str, searching: bool) -> tuple
     if not value:
         if searching:
             return ()  # 只按兴趣搜也可以
-        raise HeadlinesConfigError("headlines.feeds 是空的：至少列出一个新闻源")
+        raise HeadlinesConfigError(tr("headlines.feeds 是空的：至少列出一个新闻源"))
     if not isinstance(value, list):
-        raise HeadlinesConfigError("headlines.feeds 应该是一个列表")
+        raise HeadlinesConfigError(tr("headlines.feeds 应该是一个列表"))
     return tuple(
         parse_source(item, f"headlines.feeds 第 {index} 项", window=window, newsnow=newsnow)
         for index, item in enumerate(value, start=1)
@@ -167,15 +186,17 @@ def _feeds(value: Any, *, window: float, newsnow: str, searching: bool) -> tuple
 
 def parse_source(item: Any, where: str, *, window: float, newsnow: str) -> Feed:
     if not isinstance(item, dict):
-        raise HeadlinesConfigError(f"{where} 应该写成 url: ... publisher: ...")
+        raise HeadlinesConfigError(tr("{where} 应该写成 url: ... publisher: ...", where=where))
     kind = str(item.get("type") or RSS).strip()
     if kind == RSS:
         url = str(item.get("url") or "").strip()
         publisher = str(item.get("publisher") or "").strip()
         if not url.startswith(("http://", "https://")):
-            raise HeadlinesConfigError(f"{where} 缺少 url，或者不是 http(s) 地址")
+            raise HeadlinesConfigError(tr("{where} 缺少 url，或者不是 http(s) 地址", where=where))
         if not publisher:
-            raise HeadlinesConfigError(f"{where} 缺少 publisher（媒体名，同名的源只算一家）")
+            raise HeadlinesConfigError(
+                tr("{where} 缺少 publisher（媒体名，同名的源只算一家）", where=where)
+            )
         return Feed(url, publisher)
     if kind == HACKERNEWS:
         min_score = _int(item, "min_score", 100, where)
@@ -183,7 +204,7 @@ def parse_source(item: Any, where: str, *, window: float, newsnow: str) -> Feed:
     if kind == GOOGLE_NEWS:
         query = str(item.get("query") or "").strip()
         if not query:
-            raise HeadlinesConfigError(f"{where} 缺少 query（要搜的关键词）")
+            raise HeadlinesConfigError(tr("{where} 缺少 query（要搜的关键词）", where=where))
         lang = str(item.get("lang") or "en").strip()
         country = str(item.get("country") or "US").strip().upper()
         return google_news_feed(query, lang, country, window_hours=window)
@@ -192,13 +213,25 @@ def parse_source(item: Any, where: str, *, window: float, newsnow: str) -> Feed:
         if platform not in HOTLIST_PLATFORMS:
             choices = " / ".join(HOTLIST_PLATFORMS)
             raise HeadlinesConfigError(
-                f"{where}的 platform「{platform}」无法识别（可选：{choices}）"
+                tr(
+                    "{where}的 platform「{platform}」无法识别（可选：{choices}）",
+                    where=where,
+                    platform=platform,
+                    choices=choices,
+                )
             )
         url = BILIBILI_URL if platform == "bilibili" else f"{newsnow}/api/s?id={platform}"
         return Feed(
             url, HOTLIST_PLATFORMS[platform], HOTLIST, label=f"{HOTLIST_PLATFORMS[platform]}热榜"
         )
-    raise HeadlinesConfigError(f"{where}的 type「{kind}」无法识别（可选：{' / '.join(KINDS)}）")
+    raise HeadlinesConfigError(
+        tr(
+            "{where}的 type「{kind}」无法识别（可选：{v}）",
+            where=where,
+            kind=kind,
+            v=" / ".join(KINDS),
+        )
+    )
 
 
 def google_news_feed(
@@ -225,7 +258,9 @@ def search_lang(query: str, search: InterestSearch) -> str:
 def _int(item: dict[str, Any], name: str, default: int, where: str) -> int:
     value = item.get(name, default)
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise HeadlinesConfigError(f"{where}的 {name} 应该是不小于 0 的整数")
+        raise HeadlinesConfigError(
+            tr("{where}的 {name} 应该是不小于 0 的整数", where=where, name=name)
+        )
     return value
 
 
@@ -234,5 +269,5 @@ def _number(section: dict[str, Any], name: str, default: float) -> float:
     if value is None:
         return default
     if isinstance(value, bool) or not isinstance(value, int | float):
-        raise HeadlinesConfigError(f"headlines.{name} 应该是数字")
+        raise HeadlinesConfigError(tr("headlines.{name} 应该是数字", name=name))
     return float(value)

@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from eia import llm
+from eia.i18n import tr
 from eia.profile.document import ChatLink
 from eia.schema.vault import load_config
 from eia.study import extract as extract_mod
@@ -61,11 +62,11 @@ class Result:
 
 def plan_gaps(root: Path, *, since: dt.date | None = None, until: dt.date | None = None) -> Plan:
     if since is not None and until is not None and since > until:
-        raise StudyError(f"开始日期 {since} 晚于结束日期 {until}")
+        raise StudyError(tr("开始日期 {since} 晚于结束日期 {until}", since=since, until=until))
     tz = load_config(root).timezone
     chats, skipped = collect(root, tz, since, until)
     if not chats:
-        raise StudyError("没有找到「没看懂」「什么意思」「为什么」这类话，换个时间范围试试")
+        raise StudyError(tr("没有找到「没看懂」「什么意思」「为什么」这类话，换个时间范围试试"))
     text = llm.get_client(root).config.text
     cached = extract_mod.cached(root, (c.key(text.model) for c in chats))
     return Plan(

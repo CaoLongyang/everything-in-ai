@@ -15,6 +15,7 @@ from pathlib import Path
 from eia.db import database
 from eia.db.legacy import FEEDBACK_EXPORT
 from eia.headlines.urls import url_key
+from eia.i18n import tr
 from eia.interests.config import InterestsError
 from eia.schema.io import atomic_write
 
@@ -88,9 +89,9 @@ def rate(
     """记一条评价。同一篇（按规范化链接）再评覆盖旧的。三种方式至少给一种。"""
     why = (why or "").strip() or None
     if relevant is None and stars is None and why is None:
-        raise InterestsError("至少要选「相关 / 不相关」、打几颗星或写一句理由中的一种")
+        raise InterestsError(tr("至少要选「相关 / 不相关」、打几颗星或写一句理由中的一种"))
     if stars is not None and not 1 <= stars <= 5:
-        raise InterestsError("星数是 1 到 5")
+        raise InterestsError(tr("星数是 1 到 5"))
     when = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC).replace(microsecond=0)
     record = Feedback(
         url=url.strip(),

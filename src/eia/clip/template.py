@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from eia.i18n import tr
 from eia.schema.io import atomic_write
 from eia.schema.model import EntryType
 from eia.schema.vault import dir_for, load_config
@@ -149,7 +150,9 @@ def zone_offset(tz: dt.tzinfo | None, now: dt.datetime) -> tuple[float, bool]:
     offset = _offset(tz, now)
     seconds = int(offset.total_seconds())
     if seconds % 60:
-        raise ClipError(f"时区的时差是 {offset}，不是整分钟，模板没法换算 UTC 时间")
+        raise ClipError(
+            tr("时区的时差是 {offset}，不是整分钟，模板没法换算 UTC 时间", offset=offset)
+        )
     year = now.year
     samples = {
         _offset(tz, dt.datetime(year, month, 15, 12, tzinfo=dt.UTC)) for month in (1, 4, 7, 10)

@@ -1,5 +1,7 @@
 # everything-in-ai（eia）
 
+**中文** · [English](README.en.md)
+
 **把你和 ChatGPT、Claude、Gemini 聊过的所有东西，变成一个你自己的、能搜能读的知识库。**
 
 你可能已经和 AI 聊了几百上千次：问过的问题、做过的决定、想过的事，都散在三个网站上，搜不到，也带不走，AI 也记不住你是谁。
@@ -95,6 +97,8 @@ curl -LsSf https://raw.githubusercontent.com/CaoLongyang/everything-in-ai/main/i
 它会自己装好需要的东西（不用另装 Python、git），在桌面放一个「eia」，然后打开 eia 的网页。第一次要下载，一般一两分钟。
 
 **2. 在网页里跟着「开始使用」点。** 一页一步，每一步都能先跳过：知识库放在哪 → 时区 → 用哪个 AI（可以先不用）→ 本机向量模型 → 关心哪里的新闻 → 每天自动跑 → 把 ChatGPT / Claude / Gemini 的导出包拖进来。
+
+网页右上角的「English / 中文」可以随时换语言（记在知识库的 `config.yaml` 里，`language: en`）。
 
 以后要用就**双击桌面上的「eia」**。网页只在你自己的电脑上（`127.0.0.1`），别人连不上；关掉那个窗口 eia 就停了。
 

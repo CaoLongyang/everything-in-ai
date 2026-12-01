@@ -13,6 +13,7 @@ from typing import TypeVar
 
 from pydantic import BaseModel, ValidationError
 
+from eia.i18n import tr
 from eia.llm._base import Backend, Reply
 from eia.llm.config import ANTHROPIC, Endpoint, LLMConfig
 from eia.llm.errors import LLMCallError, LLMConfigError, LLMOutputError, TransientError
@@ -40,7 +41,7 @@ def default_backend(endpoint: Endpoint, timeout_s: float) -> Backend:
         return OpenAICompatibleBackend(endpoint, timeout_s)
     except ImportError as exc:
         raise LLMConfigError(
-            f'缺少 AI 功能需要的依赖（{exc.name}）。请运行 pip install -e ".[llm]"'
+            tr('缺少 AI 功能需要的依赖（{name}）。请运行 pip install -e ".[llm]"', name=exc.name)
         ) from exc
 
 
@@ -78,11 +79,13 @@ class Client:
                 where = ".".join(str(part) for part in first["loc"]) or "整体"
                 problem = f"{exc.error_count()} 处不符合格式，例如 {where}：{first['type']}"
             log.warning("模型输出不是合法的 JSON（%s），第 %d/%d 次", problem, attempt, attempts)
-        raise LLMOutputError(f"模型输出 {attempts} 次都不合法：{problem}")
+        raise LLMOutputError(
+            tr("模型输出 {attempts} 次都不合法：{problem}", attempts=attempts, problem=problem)
+        )
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         if self.config.embed is None:
-            raise LLMConfigError("没有配置 llm.embed，不能生成向量")
+            raise LLMConfigError(tr("没有配置 llm.embed，不能生成向量"))
         if not texts:
             return []
         if self._embed is None:
@@ -105,7 +108,7 @@ class Client:
         reply = self._retry(lambda: backend.complete(prompt, system, json_schema))
         log.debug("complete：%.2f 秒，输出 %d 字", time.monotonic() - started, len(reply.text))
         if reply.refused:
-            raise LLMOutputError("模型拒绝回答这个请求")
+            raise LLMOutputError(tr("模型拒绝回答这个请求"))
         return reply
 
     def _retry(self, call: Callable[[], R]) -> R:
@@ -120,7 +123,9 @@ class Client:
         try:
             return call()
         except TransientError as exc:
-            raise LLMCallError(f"{exc}（已尝试 {attempts} 次）") from None
+            raise LLMCallError(
+                tr("{exc}（已尝试 {attempts} 次）", exc=exc, attempts=attempts)
+            ) from None
 
 
 def _strip_fence(text: str) -> str:

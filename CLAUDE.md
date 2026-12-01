@@ -41,6 +41,7 @@ python scripts\check.py           # 全套检查，最后一行必须是 ALL PAS
 - numpy、feedparser 只在函数里导入（可选依赖 `[news]`），`import eia.cli` 不能拉进它们，有测试守着。
 - Markdown 是内容的唯一来源；机器用的数据在 `.eia/eia.db`（`with database(root) as conn:`），不要再新增 `.eia/` 下的散文件，加表。
 - 会把内容发给 AI 的命令都要 `--yes` 才发。
+- **界面上显示的中文要包进 `tr()`**（`from eia.i18n import tr`；网页里也是 `tr()`），英文写进 `src/eia/i18n/en.json`，缺了 `tests/test_i18n.py` 会失败（`scripts/i18n_keys.py --stub` 列出缺的）。模块顶层的常量用 `mark()` 登记、显示时再 `tr()`；拿来比对、存进文件的数据不翻（docs/specs/i18n.md、ADR 0016）。
 - **`extension/` 是浏览器插件的源头**，改完要同步到 `CaoLongyang/ai-chat-sync`；改 `chat/` 的导入规则时，`extension/lib/convert.js` 也要跟着改。
 
 ## 改规格的方式

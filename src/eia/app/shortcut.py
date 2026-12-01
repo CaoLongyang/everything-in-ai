@@ -16,6 +16,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from eia.i18n import tr
 from eia.schema.io import atomic_write
 
 MARK = "eia-shortcut"  # 写在文件里，认出是不是自己写的
@@ -73,7 +74,7 @@ def install(
             result,
             executable=True,
         )
-        result.hint = f"也可以在终端里运行：{command} app"
+        result.hint = tr("也可以在终端里运行：{command} app", command=command)
     return result
 
 

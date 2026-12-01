@@ -13,6 +13,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from eia import llm
+from eia.i18n import tr
 from eia.interests.config import Interest, InterestsError, load_interests
 from eia.interests.draft import DraftItem
 from eia.interests.feedback import Feedback, read_feedback
@@ -47,7 +48,7 @@ def plan_learn(root: Path) -> LearnPlan:
     interests = load_interests(root)
     feedback = read_feedback(root)[-MAX_FEEDBACK:]
     if not feedback:
-        raise InterestsError("还没有任何评价。先在今日兴趣里给几篇报道评价，再来提炼")
+        raise InterestsError(tr("还没有任何评价。先在今日兴趣里给几篇报道评价，再来提炼"))
     current = "\n".join(
         f"- {i.name}：{i.description}" + (f"（不要：{i.exclude}）" if i.exclude else "")
         for i in interests
@@ -87,5 +88,5 @@ def learn(root: Path, plan: LearnPlan) -> list[DraftItem]:
         interest = Interest(name, s.description.strip(), s.exclude.strip(), searches.get(name, ()))
         items.append(DraftItem(interest, checked=change != "删除", change=change))
     if not items:
-        raise InterestsError("AI 没有给出任何建议，兴趣清单没有改动")
+        raise InterestsError(tr("AI 没有给出任何建议，兴趣清单没有改动"))
     return items

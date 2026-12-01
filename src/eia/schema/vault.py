@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 
+from eia.i18n import tr
 from eia.schema.model import EntryType, Platform
 
 CONFIG_NAME = "config.yaml"
@@ -105,7 +106,7 @@ def vault_dirs() -> list[str]:
 def dir_for(entry_type: str, platform: str | None = None) -> str:
     if entry_type == EntryType.chat.value:
         if platform is None:
-            raise VaultError("chat 条目需要指定平台")
+            raise VaultError(tr("chat 条目需要指定平台"))
         return f"{CHAT_DIR}/{platform}"
     return TYPE_DIRS[entry_type]
 
@@ -137,11 +138,19 @@ def is_vault(root: Path) -> bool:
 
 def load_config(root: Path) -> Config:
     if not is_vault(root):
-        raise VaultError(f"{root} 不是一个 vault（找不到 {CONFIG_NAME}），请先运行 eia init")
+        raise VaultError(
+            tr(
+                "{root} 不是一个 vault（找不到 {CONFIG_NAME}），请先运行 eia init",
+                root=root,
+                CONFIG_NAME=CONFIG_NAME,
+            )
+        )
     try:
         data = yaml.safe_load((root / CONFIG_NAME).read_bytes().decode("utf-8"))
     except (yaml.YAMLError, UnicodeDecodeError) as exc:
-        raise VaultError(f"{CONFIG_NAME} 无法读取：{exc}") from exc
+        raise VaultError(
+            tr("{CONFIG_NAME} 无法读取：{exc}", CONFIG_NAME=CONFIG_NAME, exc=exc)
+        ) from exc
     name = (data or {}).get("timezone") if isinstance(data or {}, dict) else None
     if name is None or name == "":
         return Config(timezone=None)
@@ -149,6 +158,12 @@ def load_config(root: Path) -> Config:
         return Config(timezone=ZoneInfo(str(name)))
     except (ZoneInfoNotFoundError, ValueError) as exc:
         raise VaultError(
-            f"{CONFIG_NAME} 里的 timezone「{name}」无法识别。"
-            "请使用 Asia/Singapore 这样的名称；Windows 上还需要 pip install tzdata"
+            tr(
+                (
+                    "{CONFIG_NAME} 里的 timezone「{name}」无法识别。请使用 Asia/Sin"
+                    "gapore 这样的名称；Windows 上还需要 pip install tzdata"
+                ),
+                CONFIG_NAME=CONFIG_NAME,
+                name=name,
+            )
         ) from exc

@@ -20,6 +20,8 @@ from pydantic import (
     StrictStr,
 )
 
+from eia.i18n import tr
+
 SCHEMA_VERSION = 1
 
 
@@ -51,19 +53,19 @@ ID_RE = re.compile(ID_PATTERN)
 
 def _check_tag(value: str) -> str:
     if not value or value != value.lower() or any(ch.isspace() for ch in value):
-        raise ValueError("标签必须是小写且不含空格，多个词用 - 连接")
+        raise ValueError(tr("标签必须是小写且不含空格，多个词用 - 连接"))
     return value
 
 
 def _check_utc(value: dt.datetime) -> dt.datetime:
     if value.utcoffset() != dt.timedelta(0):
-        raise ValueError("时间必须是 UTC（以 Z 结尾），如 2026-11-15T10:00:00Z")
+        raise ValueError(tr("时间必须是 UTC（以 Z 结尾），如 2026-11-15T10:00:00Z"))
     return value
 
 
 def _check_not_blank(value: str) -> str:
     if not value.strip():
-        raise ValueError("不能为空")
+        raise ValueError(tr("不能为空"))
     return value
 
 

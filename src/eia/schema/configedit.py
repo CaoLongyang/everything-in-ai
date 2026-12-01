@@ -11,6 +11,7 @@ from typing import Any
 
 import yaml
 
+from eia.i18n import tr
 from eia.schema.io import atomic_write
 from eia.schema.vault import CONFIG_NAME, VaultError
 
@@ -54,9 +55,9 @@ def save_config_text(root: Path, text: str) -> Path:
     try:
         data = yaml.safe_load(text)
     except yaml.YAMLError as exc:
-        raise VaultError(f"不是合法的 YAML，没有保存：{exc}") from exc
+        raise VaultError(tr("不是合法的 YAML，没有保存：{exc}", exc=exc)) from exc
     if data is not None and not isinstance(data, dict):
-        raise VaultError("配置文件最外层必须是 键: 值 的形式，没有保存")
+        raise VaultError(tr("配置文件最外层必须是 键: 值 的形式，没有保存"))
     path = root / CONFIG_NAME
     backup = root / BACKUP
     backup.parent.mkdir(parents=True, exist_ok=True)

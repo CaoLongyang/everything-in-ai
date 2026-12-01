@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from eia.headlines.config import GOOGLE_NEWS, HACKERNEWS, HOTLIST, Feed
+from eia.i18n import tr
 
 # 「Mozilla/5.0 (compatible; 名字)」是爬虫自报身份的通行写法（不冒充浏览器）。
 # 只写 eia-headlines/1 时 NewsNow 会拒绝（2026-11-21 实测 403）。
@@ -57,9 +58,9 @@ def download(url: str) -> bytes:
         raise FeedError(f"HTTP {exc.code}") from None
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
-        raise FeedError(f"连不上：{reason}") from None
+        raise FeedError(tr("连不上：{reason}", reason=reason)) from None
     if len(data) > MAX_BYTES:
-        raise FeedError(f"内容超过 {MAX_BYTES // 1_000_000} MB，不像是新闻源")
+        raise FeedError(tr("内容超过 {v} MB，不像是新闻源", v=MAX_BYTES // 1_000_000))
     return data
 
 
@@ -81,7 +82,7 @@ def _feedparser(data: bytes) -> Any:
         import feedparser
     except ImportError as exc:
         raise FeedError(
-            '缺少新闻雷达需要的依赖 feedparser。请运行 pip install -e ".[news]"'
+            tr('缺少新闻雷达需要的依赖 feedparser。请运行 pip install -e ".[news]"')
         ) from exc
     return feedparser.parse(data)
 
@@ -91,7 +92,7 @@ def parse_feed(data: bytes, feed: Feed, now: dt.datetime) -> list[Item]:
     if not parsed.entries:
         problem = parsed.get("bozo_exception")
         detail = f"：{type(problem).__name__}" if problem else ""
-        raise FeedError(f"不是能识别的 RSS / Atom，或者里面没有条目{detail}")
+        raise FeedError(tr("不是能识别的 RSS / Atom，或者里面没有条目{detail}", detail=detail))
     items: list[Item] = []
     for entry in parsed.entries:
         url = str(entry.get("link") or "").strip()
@@ -118,7 +119,7 @@ def parse_google_news(data: bytes, feed: Feed, now: dt.datetime) -> list[Item]:
     """
     parsed = _feedparser(data)
     if not parsed.entries and not parsed.feed.get("title"):
-        raise FeedError("Google News 返回的不是 RSS")
+        raise FeedError(tr("Google News 返回的不是 RSS"))
     items: list[Item] = []
     for entry in parsed.entries[:MAX_ITEMS]:
         url = str(entry.get("link") or "").strip()
@@ -139,7 +140,7 @@ def parse_hackernews(data: bytes, feed: Feed, now: dt.datetime) -> list[Item]:
     """Algolia 的 Hacker News 接口（首页帖子），低于 min_score 分的不要。"""
     hits = _json(data).get("hits")
     if not isinstance(hits, list):
-        raise FeedError("Hacker News 返回的格式不认识（没有 hits）")
+        raise FeedError(tr("Hacker News 返回的格式不认识（没有 hits）"))
     items: list[Item] = []
     for hit in hits:
         if not isinstance(hit, dict):
@@ -164,7 +165,7 @@ def parse_hotlist(data: bytes, feed: Feed, now: dt.datetime) -> list[Item]:
     rows: list[tuple[str, str, str]] = []  # (链接, 标题, 摘要)
     if "bilibili.com" in feed.url:
         if payload.get("code") != 0:
-            raise FeedError(f"B站返回错误：{payload.get('message') or payload.get('code')}")
+            raise FeedError(tr("B站返回错误：{v}", v=payload.get("message") or payload.get("code")))
         for video in (payload.get("data") or {}).get("list") or []:
             bvid = str(video.get("bvid") or "").strip()
             if bvid:
@@ -173,7 +174,7 @@ def parse_hotlist(data: bytes, feed: Feed, now: dt.datetime) -> list[Item]:
     else:
         entries = payload.get("items")
         if not isinstance(entries, list):
-            raise FeedError("NewsNow 返回的格式不认识（没有 items）")
+            raise FeedError(tr("NewsNow 返回的格式不认识（没有 items）"))
         for entry in entries:
             if not isinstance(entry, dict):
                 continue
@@ -187,7 +188,7 @@ def parse_hotlist(data: bytes, feed: Feed, now: dt.datetime) -> list[Item]:
         if link.startswith(("http://", "https://")) and title
     ]
     if not items:
-        raise FeedError("热榜是空的")
+        raise FeedError(tr("热榜是空的"))
     return items[:MAX_ITEMS]
 
 
@@ -205,9 +206,9 @@ def _json(data: bytes) -> dict[str, Any]:
     try:
         payload = json.loads(data)
     except (ValueError, UnicodeDecodeError) as exc:
-        raise FeedError(f"返回的不是 JSON：{type(exc).__name__}") from None
+        raise FeedError(tr("返回的不是 JSON：{__name__}", __name__=type(exc).__name__)) from None
     if not isinstance(payload, dict):
-        raise FeedError("返回的 JSON 格式不认识")
+        raise FeedError(tr("返回的 JSON 格式不认识"))
     return payload
 
 

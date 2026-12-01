@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from eia.chat.model import Conversation, ExportFormatError, Message, Role
+from eia.i18n import tr
 
 PLATFORM = "chatgpt"
 UNTITLED = "未命名对话"
@@ -36,7 +37,13 @@ def _shards(archive: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
 
 def _time(value: Any, where: str) -> dt.datetime:
     if isinstance(value, bool) or not isinstance(value, int | float):
-        raise ExportFormatError(f"{where}：时间应为数字时间戳，实际是 {type(value).__name__}")
+        raise ExportFormatError(
+            tr(
+                "{where}：时间应为数字时间戳，实际是 {__name__}",
+                where=where,
+                __name__=type(value).__name__,
+            )
+        )
     return dt.datetime.fromtimestamp(value, dt.UTC).replace(microsecond=0)
 
 
@@ -73,17 +80,19 @@ def _message_text(content: dict[str, Any]) -> str:
 def _visible_path(mapping: dict[str, Any], current: Any, where: str) -> list[dict[str, Any]]:
     """从 current_node 沿 parent 走回根，返回你实际看到的那一版消息，从旧到新。"""
     if not isinstance(current, str) or current not in mapping:
-        raise ExportFormatError(f"{where}：current_node 指向不存在的消息")
+        raise ExportFormatError(tr("{where}：current_node 指向不存在的消息", where=where))
     path: list[dict[str, Any]] = []
     seen: set[str] = set()
     node_id: Any = current
     while isinstance(node_id, str):
         if node_id in seen:
-            raise ExportFormatError(f"{where}：消息树里有循环")
+            raise ExportFormatError(tr("{where}：消息树里有循环", where=where))
         seen.add(node_id)
         node = mapping.get(node_id)
         if not isinstance(node, dict):
-            raise ExportFormatError(f"{where}：找不到消息 {node_id}")
+            raise ExportFormatError(
+                tr("{where}：找不到消息 {node_id}", where=where, node_id=node_id)
+            )
         path.append(node)
         node_id = node.get("parent")
     path.reverse()
@@ -92,17 +101,17 @@ def _visible_path(mapping: dict[str, Any], current: Any, where: str) -> list[dic
 
 def parse_conversation(raw: Any, where: str) -> Conversation:
     if not isinstance(raw, dict):
-        raise ExportFormatError(f"{where}：每个对话应为一个对象")
+        raise ExportFormatError(tr("{where}：每个对话应为一个对象", where=where))
     for key in ("mapping", "current_node", "create_time", "update_time"):
         if key not in raw:
-            raise ExportFormatError(f"{where}：缺少字段 {key}")
+            raise ExportFormatError(tr("{where}：缺少字段 {key}", where=where, key=key))
     conversation_id = raw.get("conversation_id") or raw.get("id")
     if not isinstance(conversation_id, str) or not conversation_id:
-        raise ExportFormatError(f"{where}：缺少对话 ID（conversation_id）")
+        raise ExportFormatError(tr("{where}：缺少对话 ID（conversation_id）", where=where))
     where = f"{where}（对话 {conversation_id}）"
     mapping = raw["mapping"]
     if not isinstance(mapping, dict):
-        raise ExportFormatError(f"{where}：mapping 应为对象")
+        raise ExportFormatError(tr("{where}：mapping 应为对象", where=where))
     created = _time(raw["create_time"], f"{where} create_time")
     updated = _time(raw["update_time"], f"{where} update_time")
 
@@ -144,9 +153,11 @@ def _iter_raw(archive: zipfile.ZipFile, info: zipfile.ZipInfo) -> Iterator[Any]:
     try:
         data = json.loads(archive.read(info).decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ExportFormatError(f"{info.filename} 不是合法的 JSON：{exc}") from exc
+        raise ExportFormatError(
+            tr("{filename} 不是合法的 JSON：{exc}", filename=info.filename, exc=exc)
+        ) from exc
     if not isinstance(data, list):
-        raise ExportFormatError(f"{info.filename}：应为对话列表")
+        raise ExportFormatError(tr("{filename}：应为对话列表", filename=info.filename))
     yield from data
 
 
@@ -155,14 +166,21 @@ def read_export(path: Path) -> tuple[list[Conversation], list[str]]:
     try:
         archive = zipfile.ZipFile(path)
     except (zipfile.BadZipFile, OSError) as exc:
-        raise ExportFormatError(f"{path.name} 无法作为 zip 打开：{exc}") from exc
+        raise ExportFormatError(
+            tr("{name} 无法作为 zip 打开：{exc}", name=path.name, exc=exc)
+        ) from exc
     notes: list[str] = []
     with archive:
         shards = _shards(archive)
         if not shards:
             raise ExportFormatError(
-                f"{path.name} 里找不到 conversations.json。"
-                "请确认这是 ChatGPT 的「导出数据」，不是记忆或其他导出"
+                tr(
+                    (
+                        "{name} 里找不到 conversations.json。请确认这是 ChatGPT 的「导出数"
+                        "据」，不是记忆或其他导出"
+                    ),
+                    name=path.name,
+                )
             )
         conversations: list[Conversation] = []
         for info in shards:

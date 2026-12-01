@@ -17,6 +17,7 @@ from typing import Any
 
 from eia.chat import chatgpt, claude, gemini
 from eia.chat.model import Conversation, ExportFormatError
+from eia.i18n import tr
 
 PLATFORMS = ("chatgpt", "claude", "gemini")
 _URLS = {
@@ -37,7 +38,13 @@ def to_conversation(platform: str, data: Any) -> Conversation:
     elif platform == "gemini":
         return _parse(gemini.parse_conversation, gemini_record(data), "Gemini 网页")
     else:
-        raise SyncFormatError(f"不认识的平台：{platform!r}（只支持 {'、'.join(PLATFORMS)}）")
+        raise SyncFormatError(
+            tr(
+                "不认识的平台：{platform!r}（只支持 {v}）",
+                platform=platform,
+                v=tr("、").join(PLATFORMS),
+            )
+        )
     url = _URLS[platform].format(id=parsed.conversation_id)
     return dataclasses.replace(parsed, url=url)
 
@@ -63,7 +70,7 @@ def _parse(parse: Callable[[Any, str], Conversation], data: Any, where: str) -> 
     try:
         conversation = parse(data, where)
     except ExportFormatError as exc:
-        raise SyncFormatError(f"{exc}（网站的格式可能变了）") from exc
+        raise SyncFormatError(tr("{exc}（网站的格式可能变了）", exc=exc)) from exc
     return conversation
 
 
@@ -75,13 +82,13 @@ def gemini_record(data: Any) -> dict[str, Any]:
     [3][3]=选中的候选编号  [4]=[秒, 纳秒]。同一轮的提问和回答共用这个时间。
     """
     if not isinstance(data, dict):
-        raise SyncFormatError("Gemini 网页：每个对话应为一个对象")
+        raise SyncFormatError(tr("Gemini 网页：每个对话应为一个对象"))
     turns = data.get("turns")
     if not isinstance(turns, list):
-        raise SyncFormatError("Gemini 网页：缺少 turns（网站的格式可能变了）")
+        raise SyncFormatError(tr("Gemini 网页：缺少 turns（网站的格式可能变了）"))
     dated = [(stamp, turn) for turn in turns if (stamp := _stamp(_at(turn, 4))) is not None]
     if len(dated) != len(turns):
-        raise SyncFormatError("Gemini 网页：有一轮没有时间（网站的格式可能变了）")
+        raise SyncFormatError(tr("Gemini 网页：有一轮没有时间（网站的格式可能变了）"))
     messages: list[dict[str, Any]] = []
     for stamp, turn in sorted(dated, key=lambda pair: pair[0]):
         time = _iso(stamp)

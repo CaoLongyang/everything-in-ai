@@ -24,15 +24,16 @@ from typing import Any
 import yaml
 from click.testing import CliRunner
 
-from eia import llm
-from eia.app.setup import ENV_FILE, PROVIDER_PRESETS, write_env_key
+from eia import i18n, llm
+from eia.app.setup import ENV_FILE, presets, write_env_key
 from eia.chat.reader import ChatReadError, read_chat
 from eia.chat.source import label_chat
 from eia.cli import main
 from eia.headlines.config import HeadlinesConfigError, load_headlines_config
+from eia.i18n import tr
 from eia.profile import chat as chat_mod
 from eia.profile.supplement import ProfileAskError
-from eia.schema.configedit import replace_section, save_config_text
+from eia.schema.configedit import replace_section, save_config_text, update_section
 from eia.schema.io import FrontmatterError, read_document
 from eia.schema.vault import CONFIG_NAME, VaultError, is_vault, load_config
 
@@ -59,7 +60,7 @@ def run_cli(*args: str) -> dict[str, Any]:
 def _vault(params: dict[str, Any]) -> str:
     value = str(params.get("vault") or "").strip()
     if not value:
-        raise ValueError("请先填写 vault 路径")
+        raise ValueError(tr("请先填写 vault 路径"))
     return value
 
 
@@ -125,10 +126,10 @@ def action_validate(params: dict[str, Any]) -> dict[str, Any]:
 def action_import(params: dict[str, Any]) -> dict[str, Any]:
     platform = str(params.get("platform"))
     if platform not in ("chatgpt", "claude", "gemini"):
-        raise ValueError("平台只能是 chatgpt、claude 或 gemini")
+        raise ValueError(tr("平台只能是 chatgpt、claude 或 gemini"))
     path = str(params.get("path") or "").strip()
     if not path:
-        raise ValueError("请填写导出文件的路径")
+        raise ValueError(tr("请填写导出文件的路径"))
     args = [
         "import",
         platform,
@@ -173,7 +174,7 @@ def action_chats_dump(params: dict[str, Any]) -> dict[str, Any]:
     limit = int(params.get("limit") or 200)
     result["total"] = len(records)
     result["records"] = records[:limit]
-    result["stdout"] = f"（{len(records)} 条，jsonl 输出已解析成下面的列表）"
+    result["stdout"] = tr("（{n} 条，jsonl 输出已解析成下面的列表）", n=len(records))
     return result
 
 
@@ -188,7 +189,7 @@ def action_llm_test(params: dict[str, Any]) -> dict[str, Any]:
 def action_llm_ask(params: dict[str, Any]) -> dict[str, Any]:
     prompt = str(params.get("prompt") or "").strip()
     if not prompt:
-        raise ValueError("请输入问题")
+        raise ValueError(tr("请输入问题"))
     started = time.monotonic()
     try:
         answer = llm.get_client(Path(_vault(params))).complete(prompt)
@@ -289,11 +290,11 @@ def action_headlines_brief(params: dict[str, Any]) -> dict[str, Any]:
     key = str(params.get("key") or "")
     plan = brief.plan(root, keys=[key] if key else [])
     if not plan.targets:
-        return {"error": "这条已经写过了，也没有新进展"}
+        return {"error": tr("这条已经写过了，也没有新进展")}
     try:
         result = brief.run(root, plan)
     except llm.LLMError as exc:
-        return {"error": f"AI 没写成：{exc}"}
+        return {"error": tr("AI 没写成：{exc}", exc=exc)}
     return {"written": result.written, "skipped": result.skipped}
 
 
@@ -367,7 +368,7 @@ def action_files(params: dict[str, Any]) -> dict[str, Any]:
 
     vault = Path(_vault(params))
     if not is_vault(vault):
-        raise ValueError(f"{vault} 不是一个 vault")
+        raise ValueError(tr("{vault} 不是一个 vault", vault=vault))
     with database(vault) as conn:
         sync(conn, vault)
         rows = conn.execute(
@@ -378,7 +379,7 @@ def action_files(params: dict[str, Any]) -> dict[str, Any]:
     for r in rows:
         entry: dict[str, Any] = {
             "path": r["path"],
-            "folder": r["path"].rpartition("/")[0] or "（根目录）",
+            "folder": r["path"].rpartition("/")[0] or tr("（根目录）"),
             "title": r["title"] or Path(r["path"]).stem,
             "type": r["type"],
             "updated": r["updated"] or r["created"] or "",
@@ -419,7 +420,7 @@ def action_file(params: dict[str, Any]) -> dict[str, Any]:
     vault = Path(_vault(params)).resolve()
     target = (vault / str(params.get("path") or "")).resolve()
     if not target.is_relative_to(vault) or target.suffix.lower() != ".md" or not target.is_file():
-        raise ValueError("只能打开 vault 里的 .md 文件")
+        raise ValueError(tr("只能打开 vault 里的 .md 文件"))
     try:
         document = read_document(target)
         meta: dict[str, Any] = document.meta
@@ -448,11 +449,11 @@ def action_conversation(params: dict[str, Any]) -> dict[str, Any]:
     vault = Path(_vault(params)).resolve()
     target = (vault / str(params.get("path") or "")).resolve()
     if not target.is_relative_to(vault) or target.suffix.lower() != ".md" or not target.is_file():
-        raise ValueError("只能打开 vault 里的 .md 文件")
+        raise ValueError(tr("只能打开 vault 里的 .md 文件"))
     try:
         chat = read_chat(target, load_config(vault).timezone)
     except ChatReadError as exc:
-        return {"error": f"这个对话读不了：{exc}"}
+        return {"error": tr("这个对话读不了：{exc}", exc=exc)}
     return {
         "path": target.relative_to(vault).as_posix(),
         "absolute": str(target),
@@ -561,11 +562,15 @@ def action_chat_answer(params: dict[str, Any]) -> dict[str, Any]:
     with _CHATS_LOCK:
         chat = _CHATS.get(key)
     if chat is None:
-        return {"error": "这次聊天已经结束了（或者试用台重启过），点「开始聊聊」重新开始"}
+        return {"error": tr("这次聊天已经结束了（或者试用台重启过），点「开始聊聊」重新开始")}
     try:
         turn = chat.answer(str(params.get("text") or ""))
     except llm.LLMError as exc:
-        kept = f"已经说的存在 {chat.path.relative_to(chat.root).as_posix()}。" if chat.path else ""
+        kept = (
+            tr("已经说的存在 {v}。", v=chat.path.relative_to(chat.root).as_posix())
+            if chat.path
+            else ""
+        )
         return {"error": f"{exc}。{kept}"}
     if chat.ended:
         with _CHATS_LOCK:
@@ -604,7 +609,7 @@ def action_profile(params: dict[str, Any]) -> dict[str, Any]:
     vault = Path(_vault(params)).resolve()
     target = (vault / str(params.get("path") or "")).resolve()
     if not target.is_relative_to(vault / "profile") or target.suffix.lower() != ".md":
-        raise ValueError("只能打开 profile/ 里的画像")
+        raise ValueError(tr("只能打开 profile/ 里的画像"))
     document = read_document(target)
     return {
         "path": target.relative_to(vault).as_posix(),
@@ -635,7 +640,13 @@ def action_clip_template(params: dict[str, Any]) -> dict[str, Any]:
 def _config_path(params: dict[str, Any]) -> Path:
     vault = Path(_vault(params))
     if not is_vault(vault):
-        raise ValueError(f"{vault} 不是一个 vault（找不到 {CONFIG_NAME}），先在「概览」里新建")
+        raise ValueError(
+            tr(
+                "{vault} 不是一个 vault（找不到 {CONFIG_NAME}），先在「概览」里新建",
+                vault=vault,
+                CONFIG_NAME=CONFIG_NAME,
+            )
+        )
     return vault / CONFIG_NAME
 
 
@@ -717,7 +728,7 @@ def action_config_get(params: dict[str, Any]) -> dict[str, Any]:
         "headlines": headlines,
         "current_feeds": [_describe(f) for f in feeds if isinstance(f, dict)],
         "env_names": _env_names(path.parent),
-        "presets": PROVIDER_PRESETS,
+        "presets": presets(),
         "catalog": catalog_groups(),
         "check": _check_config(path.parent),
     }
@@ -1042,7 +1053,7 @@ def action_digest_picks(params: dict[str, Any]) -> dict[str, Any]:
     try:
         result = run_digest(vault, dry_run=True)
     except (InterestsError, llm.LLMError) as exc:
-        return {"error": str(exc)}
+        return {"error": str(exc), "no_interests": isinstance(exc, InterestsError)}
     rated = {url_key(f.url): f for f in read_feedback(vault)}
     picks = []
     for pick in result.picks:
@@ -1104,7 +1115,8 @@ def action_setup_state(params: dict[str, Any]) -> dict[str, Any]:
         "default_vault": str(setup.default_vault()),
         "timezone": setup.guess_timezone(),
         "timezones": setup.timezones(),
-        "presets": setup.PROVIDER_PRESETS,
+        "presets": setup.presets(),
+        "language": i18n.of_vault(vault) if vault is not None else None,
         "platform": sys.platform,
         "vault": None,
     }
@@ -1130,7 +1142,22 @@ def action_setup_vault(params: dict[str, Any]) -> dict[str, Any]:
     from eia.app import setup
 
     result = setup.open_vault(str(params.get("path") or ""))
+    if result.created:  # 新建的知识库记下网页现在的语言
+        update_section(Path(result.path), "language", i18n.current())
     return {"path": result.path, "created": result.created}
+
+
+def action_set_language(params: dict[str, Any]) -> dict[str, Any]:
+    """切换界面语言：已经有知识库就写进 config.yaml（保留注释、先备份），网页自己记一份。"""
+    language = i18n.normalize(params.get("language"))
+    if language is None:
+        raise ValueError(tr("只支持 zh 和 en"))
+    raw = str(params.get("vault") or "").strip()
+    saved = bool(raw) and is_vault(Path(raw))
+    if saved:
+        update_section(Path(raw), "language", language)
+    i18n.use(language)
+    return {"language": language, "saved": saved}
 
 
 def action_setup_folders(params: dict[str, Any]) -> dict[str, Any]:
@@ -1170,7 +1197,7 @@ def action_setup_ollama(params: dict[str, Any]) -> dict[str, Any]:
         "models": status.models,
         "has_embed": status.has_embed,
         "model": setup.EMBED_MODEL,
-        "size": setup.EMBED_SIZE,
+        "size": tr(setup.EMBED_SIZE),
         "pull": asdict(setup.pull_progress()),
     }
 
@@ -1230,10 +1257,14 @@ def action_setup_import(params: dict[str, Any]) -> dict[str, Any]:
 
     path = Path(_clean(params.get("path")).strip('"'))
     if not path.is_file():
-        raise ValueError(f"找不到这个文件：{path}")
+        raise ValueError(tr("找不到这个文件：{path}", path=path))
     platform = setup.detect_platform(path)
     if platform is None:
-        return {"error": f"{path.name} 看不出是 ChatGPT、Claude 还是 Gemini 的导出包，没有导入"}
+        return {
+            "error": tr(
+                "{name} 看不出是 ChatGPT、Claude 还是 Gemini 的导出包，没有导入", name=path.name
+            )
+        }
     result = run_cli("import", platform, str(path), "--vault", _vault(params))
     return {"platform": setup.PLATFORMS[platform], **result}
 
@@ -1267,38 +1298,50 @@ def make_handler(token: str, port: int, default_vault: str) -> type[BaseHTTPRequ
 
         def do_GET(self) -> None:
             if not self._host_ok():
-                self._json(HTTPStatus.FORBIDDEN, {"error": "Host 不对"})
+                self._json(HTTPStatus.FORBIDDEN, {"error": tr("Host 不对")})
                 return
             if self.path not in ("/", "/index.html"):
-                self._json(HTTPStatus.NOT_FOUND, {"error": "没有这个页面"})
+                self._json(HTTPStatus.NOT_FOUND, {"error": tr("没有这个页面")})
                 return
             html = PAGE.read_text(encoding="utf-8")
-            html = html.replace("__TOKEN__", token).replace(
-                "__DEFAULT_VAULT__", json.dumps(default_vault)
+            language = i18n.of_vault(default_vault) if default_vault else None
+            html = (
+                html.replace("__TOKEN__", token)
+                .replace("__DEFAULT_VAULT__", json.dumps(default_vault))
+                .replace("__LANGUAGE__", json.dumps(language))
+                .replace("__EN__", json.dumps(i18n.catalog("en"), ensure_ascii=False))
             )
             self._send(HTTPStatus.OK, html.encode("utf-8"), "text/html; charset=utf-8")
 
         def do_POST(self) -> None:
+            i18n.use(self.headers.get("X-Eia-Lang"))  # 网页现在用的语言（i18n.md 3.1）
             if not self._host_ok() or self.headers.get("X-Playground-Token") != token:
-                self._json(HTTPStatus.FORBIDDEN, {"error": "令牌不对，请刷新页面"})
+                self._json(HTTPStatus.FORBIDDEN, {"error": tr("令牌不对，请刷新页面")})
                 return
             length = int(self.headers.get("Content-Length") or 0)
             if self.path.startswith("/upload?"):
                 self._json(HTTPStatus.OK, self._upload(length))
                 return
             if self.path != "/api" or length > MAX_BODY:
-                self._json(HTTPStatus.BAD_REQUEST, {"error": "请求不对"})
+                self._json(HTTPStatus.BAD_REQUEST, {"error": tr("请求不对")})
                 return
             try:
                 request = json.loads(self.rfile.read(length).decode("utf-8"))
                 action = ACTIONS[str(request.get("action"))]
                 self._json(HTTPStatus.OK, action(request.get("params") or {}))
             except KeyError:
-                self._json(HTTPStatus.BAD_REQUEST, {"error": "没有这个操作"})
+                self._json(HTTPStatus.BAD_REQUEST, {"error": tr("没有这个操作")})
             except (ValueError, OSError, VaultError) as exc:
                 self._json(HTTPStatus.OK, {"error": str(exc)})
             except Exception as exc:  # 试用工具：任何意外都告诉页面，而不是断开连接
-                self._json(HTTPStatus.OK, {"error": f"出错了：{type(exc).__name__}：{exc}"})
+                self._json(
+                    HTTPStatus.OK,
+                    {
+                        "error": tr(
+                            "出错了：{__name__}：{exc}", __name__=type(exc).__name__, exc=exc
+                        )
+                    },
+                )
 
         def _upload(self, length: int) -> dict[str, Any]:
             """拖进页面的导出包：先存到知识库外面的临时文件夹，导完删掉（onboarding 第 4 节）。"""
@@ -1309,7 +1352,7 @@ def make_handler(token: str, port: int, default_vault: str) -> type[BaseHTTPRequ
             name = Path((query.get("name") or ["export.zip"])[0]).name
             vault = (query.get("vault") or [""])[0]
             if not name.lower().endswith(".zip") or length <= 0 or length > MAX_UPLOAD:
-                return {"error": "只能拖 zip 格式的导出包（最大 4 GB）"}
+                return {"error": tr("只能拖 zip 格式的导出包（最大 4 GB）")}
             with tempfile.TemporaryDirectory(prefix="eia-upload-") as folder:
                 target = Path(folder) / name
                 with target.open("wb") as out:
@@ -1317,7 +1360,7 @@ def make_handler(token: str, port: int, default_vault: str) -> type[BaseHTTPRequ
                     while left > 0:
                         chunk = self.rfile.read(min(left, 1 << 20))
                         if not chunk:
-                            return {"error": "上传断了，请再拖一次"}
+                            return {"error": tr("上传断了，请再拖一次")}
                         out.write(chunk)
                         left -= len(chunk)
                 try:
@@ -1347,9 +1390,15 @@ def bind(token: str, port: int, vault: str) -> ThreadingHTTPServer:
         # Host 检查要用真实端口
         server.RequestHandlerClass = make_handler(token, actual, vault)
         if candidate != port:
-            print(f"端口 {port} 用不了（被占用或被系统保留），换成了 {actual}")
+            print(
+                tr(
+                    "端口 {port} 用不了（被占用或被系统保留），换成了 {actual}",
+                    port=port,
+                    actual=actual,
+                )
+            )
         return server
-    raise OSError("找不到能用的端口")
+    raise OSError(tr("找不到能用的端口"))
 
 
 def serve(vault: str, port: int, open_browser: bool) -> None:
@@ -1357,12 +1406,12 @@ def serve(vault: str, port: int, open_browser: bool) -> None:
     server = bind(token, port, vault)
     port = server.server_address[1]
     url = f"http://127.0.0.1:{port}/"
-    print(f"eia 已打开：{url}   （关掉这个窗口或按 Ctrl+C 就停止）")
+    print(tr("eia 已打开：{url}   （关掉这个窗口或按 Ctrl+C 就停止）", url=url))
     if open_browser:
         webbrowser.open(url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("已停止")
+        print(tr("已停止"))
     finally:
         server.server_close()

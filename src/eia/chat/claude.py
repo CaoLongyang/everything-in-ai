@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from eia.chat.model import Conversation, ExportFormatError, Message, Role
+from eia.i18n import tr
 
 PLATFORM = "claude"
 UNTITLED = "未命名对话"
@@ -28,20 +29,28 @@ _HINT = "请传入 Claude 导出里的 conversations-NNN.zip（不是 manifest�
 
 def _time(value: Any, where: str) -> dt.datetime:
     if not isinstance(value, str):
-        raise ExportFormatError(f"{where} 应为 ISO 时间字符串，实际是 {type(value).__name__}")
+        raise ExportFormatError(
+            tr(
+                "{where} 应为 ISO 时间字符串，实际是 {__name__}",
+                where=where,
+                __name__=type(value).__name__,
+            )
+        )
     try:
         parsed = dt.datetime.fromisoformat(value)
     except ValueError as exc:
-        raise ExportFormatError(f"{where} 不是合法的时间：{value}") from exc
+        raise ExportFormatError(
+            tr("{where} 不是合法的时间：{value}", where=where, value=value)
+        ) from exc
     if parsed.tzinfo is None:
-        raise ExportFormatError(f"{where} 缺少时区：{value}")
+        raise ExportFormatError(tr("{where} 缺少时区：{value}", where=where, value=value))
     return parsed.astimezone(dt.UTC).replace(microsecond=0)
 
 
 def _required_str(raw: dict[str, Any], key: str, where: str) -> str:
     value = raw.get(key)
     if not isinstance(value, str) or not value:
-        raise ExportFormatError(f"{where}：缺少字段 {key}")
+        raise ExportFormatError(tr("{where}：缺少字段 {key}", where=where, key=key))
     return value
 
 
@@ -97,13 +106,13 @@ def _joined(blocks: list[dict[str, Any]], kind: str, key: str) -> str:
 def _message(raw: dict[str, Any], where: str, include_thinking: bool) -> Message | None:
     sender = raw.get("sender")
     if not isinstance(sender, str):
-        raise ExportFormatError(f"{where}：缺少字段 sender")
+        raise ExportFormatError(tr("{where}：缺少字段 sender", where=where))
     role = _ROLES.get(sender)
     if role is None:
         return None
     content = raw.get("content")
     if not isinstance(content, list):
-        raise ExportFormatError(f"{where}：content 应为列表")
+        raise ExportFormatError(tr("{where}：content 应为列表", where=where))
     blocks = [block for block in content if isinstance(block, dict)]
     # 工具调用、工具结果、系统插入的提示都不导入；顶层 text 字段带英文占位，不用
     text = _joined(blocks, "text", "text")
@@ -127,11 +136,11 @@ def _visible_path(
     for index, raw in enumerate(raw_messages):
         at = f"{where} 第 {index + 1} 条消息"
         if not isinstance(raw, dict):
-            raise ExportFormatError(f"{at}：每条消息应为一个对象")
+            raise ExportFormatError(tr("{at}：每条消息应为一个对象", at=at))
         uuid = _required_str(raw, "uuid", at)
         _required_str(raw, "parent_message_uuid", at)
         if uuid in by_id:
-            raise ExportFormatError(f"{where}：消息 {uuid} 重复出现")
+            raise ExportFormatError(tr("{where}：消息 {uuid} 重复出现", where=where, uuid=uuid))
         created = _time(raw.get("created_at"), f"{at} created_at")
         stamp = raw.get("updated_at")
         changed = _time(stamp, f"{at} updated_at") if stamp is not None else created
@@ -150,11 +159,13 @@ def _visible_path(
         elif parent in by_id:
             children[parent].append(uuid)
         else:
-            raise ExportFormatError(f"{where}：消息 {uuid} 的父节点指向不存在的消息")
+            raise ExportFormatError(
+                tr("{where}：消息 {uuid} 的父节点指向不存在的消息", where=where, uuid=uuid)
+            )
     if not roots:
-        raise ExportFormatError(f"{where}：消息树没有根（消息树里有循环）")
+        raise ExportFormatError(tr("{where}：消息树没有根（消息树里有循环）", where=where))
     if len(roots) > 1:
-        raise ExportFormatError(f"{where}：消息树有多个根")
+        raise ExportFormatError(tr("{where}：消息树有多个根", where=where))
 
     reachable: list[str] = []
     queue = deque(roots)
@@ -163,7 +174,7 @@ def _visible_path(
         reachable.append(uuid)
         queue.extend(children[uuid])
     if len(reachable) != len(by_id):
-        raise ExportFormatError(f"{where}：有消息到不了根（消息树里有循环）")
+        raise ExportFormatError(tr("{where}：有消息到不了根（消息树里有循环）", where=where))
 
     leaf = max((uuid for uuid in reachable if not children[uuid]), key=order.__getitem__)
     path: list[dict[str, Any]] = []
@@ -180,18 +191,20 @@ def _visible_path(
 
 def parse_conversation(raw: Any, where: str, *, include_thinking: bool = False) -> Conversation:
     if not isinstance(raw, dict):
-        raise ExportFormatError(f"{where}：每个对话应为一个对象")
+        raise ExportFormatError(tr("{where}：每个对话应为一个对象", where=where))
     if "chat_messages" not in raw:
         if "mapping" in raw:
-            raise ExportFormatError(f"{where}：这像是 ChatGPT 的导出，请用 eia import chatgpt")
-        raise ExportFormatError(f"{where}：缺少字段 chat_messages")
+            raise ExportFormatError(
+                tr("{where}：这像是 ChatGPT 的导出，请用 eia import chatgpt", where=where)
+            )
+        raise ExportFormatError(tr("{where}：缺少字段 chat_messages", where=where))
     conversation_id = _required_str(raw, "uuid", where)
     where = f"{where}（对话 {conversation_id}）"
     created = _time(raw.get("created_at"), f"{where} created_at")
     updated = _time(raw.get("updated_at"), f"{where} updated_at")
     raw_messages = raw["chat_messages"]
     if not isinstance(raw_messages, list):
-        raise ExportFormatError(f"{where}：chat_messages 应为列表")
+        raise ExportFormatError(tr("{where}：chat_messages 应为列表", where=where))
 
     path, latest = _visible_path(raw_messages, where)
     messages: list[Message] = []
@@ -219,18 +232,40 @@ def _read_one(path: Path, include_thinking: bool) -> list[Conversation]:
     try:
         archive = zipfile.ZipFile(path)
     except (zipfile.BadZipFile, OSError) as exc:
-        raise ExportFormatError(f"{path.name} 无法作为 zip 打开：{exc}。{_HINT}") from exc
+        raise ExportFormatError(
+            tr("{name} 无法作为 zip 打开：{exc}。{_HINT}", name=path.name, exc=exc, _HINT=_HINT)
+        ) from exc
     with archive:
         try:
             data = archive.read(CONVERSATIONS)
         except KeyError as exc:
-            raise ExportFormatError(f"{path.name} 里找不到 {CONVERSATIONS}。{_HINT}") from exc
+            raise ExportFormatError(
+                tr(
+                    "{name} 里找不到 {CONVERSATIONS}。{_HINT}",
+                    name=path.name,
+                    CONVERSATIONS=CONVERSATIONS,
+                    _HINT=_HINT,
+                )
+            ) from exc
     try:
         conversations = json.loads(data.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ExportFormatError(f"{path.name} 中的 {CONVERSATIONS} 不是合法的 JSON：{exc}") from exc
+        raise ExportFormatError(
+            tr(
+                "{name} 中的 {CONVERSATIONS} 不是合法的 JSON：{exc}",
+                name=path.name,
+                CONVERSATIONS=CONVERSATIONS,
+                exc=exc,
+            )
+        ) from exc
     if not isinstance(conversations, list):
-        raise ExportFormatError(f"{path.name} 中的 {CONVERSATIONS}：应为对话列表")
+        raise ExportFormatError(
+            tr(
+                "{name} 中的 {CONVERSATIONS}：应为对话列表",
+                name=path.name,
+                CONVERSATIONS=CONVERSATIONS,
+            )
+        )
     return [
         parse_conversation(
             raw,

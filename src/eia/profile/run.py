@@ -12,6 +12,7 @@ from pathlib import Path
 
 from eia import llm
 from eia.headlines import reading as reading_mod
+from eia.i18n import tr
 from eia.interests.config import InterestsError
 from eia.profile import extract as extract_mod
 from eia.profile import gaps as gaps_mod
@@ -76,7 +77,7 @@ def default_since(until: dt.date, months: int = DEFAULT_MONTHS) -> dt.date:
             return dt.date(year, month, day)
         except ValueError:
             continue
-    raise ProfileError(f"算不出 {until} 往前 {months} 个月的日期")
+    raise ProfileError(tr("算不出 {until} 往前 {months} 个月的日期", until=until, months=months))
 
 
 def plan_profile(
@@ -90,11 +91,17 @@ def plan_profile(
     until = until or today or dt.datetime.now(tz).date()
     since = since or default_since(until)
     if since > until:
-        raise ProfileError(f"开始日期 {since} 晚于结束日期 {until}")
+        raise ProfileError(tr("开始日期 {since} 晚于结束日期 {until}", since=since, until=until))
     materials, skipped = collect(root, tz, since, until)
     materials += collect_self(root, tz)  # 访谈回答和「我的补充」不受时间范围限制
     if not materials:
-        raise ProfileError(f"{since} ~ {until} 之间没有你说过的话，换个时间范围试试（--since）")
+        raise ProfileError(
+            tr(
+                "{since} ~ {until} 之间没有你说过的话，换个时间范围试试（--since）",
+                since=since,
+                until=until,
+            )
+        )
     text = llm.get_client(root).config.text
     cached = extract_mod.cached(root, (m.key(text.model) for m in materials))
     return Plan(

@@ -12,15 +12,16 @@ from dataclasses import dataclass
 from typing import Literal
 
 from eia.chat.reader import ReadChat
+from eia.i18n import mark
 
 Source = Literal["own", "ai", "code", "error", "attachment"]
 SOURCES: tuple[Source, ...] = ("own", "ai", "code", "error", "attachment")
 SOURCE_LABELS: dict[Source, str] = {
-    "own": "我写的",
-    "ai": "来自 AI",
-    "code": "代码",
-    "error": "报错",
-    "attachment": "附件",
+    "own": mark("我写的"),
+    "ai": mark("来自 AI"),
+    "code": mark("代码"),
+    "error": mark("报错"),
+    "attachment": mark("附件"),
 }
 
 MIN_ECHO_CHARS = 20  # 去掉空白和符号后少于这么多字的段不比较，防止「好的」碰巧一样

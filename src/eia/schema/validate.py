@@ -11,6 +11,7 @@ from typing import Any
 from pydantic import ValidationError
 from pydantic_core import ErrorDetails
 
+from eia.i18n import tr
 from eia.schema.io import FrontmatterError, read_document
 from eia.schema.model import ID_RE, EntryType, known_fields, model_for
 from eia.schema.vault import CONFIG_NAME, GITIGNORE_NAME, IGNORED_DIRS, is_vault
@@ -115,7 +116,7 @@ def _duplicates(seen: dict[Any, list[str]], field_name: str, label: str) -> list
     for key, paths in seen.items():
         if len(paths) > 1:
             for path in paths:
-                others = "、".join(other for other in paths if other != path)
+                others = tr("、").join(other for other in paths if other != path)
                 issues.append(Issue(ERROR, path, field_name, f"{label}重复：{key}，另见 {others}"))
     return issues
 

@@ -12,6 +12,7 @@ from typing import Any
 import openai
 from openai.types.chat import ChatCompletionMessageParam
 
+from eia.i18n import tr
 from eia.llm._base import Reply, safe_detail, truncated
 from eia.llm.config import Endpoint
 from eia.llm.errors import LLMCallError, LLMOutputError, TransientError
@@ -53,7 +54,7 @@ class OpenAICompatibleBackend:
         except openai.OpenAIError as exc:
             raise self._translate(exc) from None
         if not response.choices:
-            raise LLMOutputError(f"{self._name} 没有返回任何内容")
+            raise LLMOutputError(tr("{_name} 没有返回任何内容", _name=self._name))
         choice = response.choices[0]
         if choice.message.refusal or choice.finish_reason == "content_filter":
             return Reply("", refused=True)
@@ -68,7 +69,14 @@ class OpenAICompatibleBackend:
             raise self._translate(exc) from None
         vectors = [item.embedding for item in sorted(response.data, key=lambda item: item.index)]
         if len(vectors) != len(texts):
-            raise LLMOutputError(f"{self._name} 返回了 {len(vectors)} 个向量，应为 {len(texts)} 个")
+            raise LLMOutputError(
+                tr(
+                    "{_name} 返回了 {n} 个向量，应为 {n2} 个",
+                    _name=self._name,
+                    n=len(vectors),
+                    n2=len(texts),
+                )
+            )
         return vectors
 
     @property
@@ -79,14 +87,30 @@ class OpenAICompatibleBackend:
         key = self._endpoint.api_key
         name = self._name
         if isinstance(exc, openai.APIConnectionError):
-            return TransientError(f"连不上 {name} 或超时：{safe_detail(exc, key)}")
+            return TransientError(
+                tr("连不上 {name} 或超时：{v}", name=name, v=safe_detail(exc, key))
+            )
         if isinstance(exc, openai.RateLimitError):
-            return TransientError(f"{name} 限流（HTTP 429）")
+            return TransientError(tr("{name} 限流（HTTP 429）", name=name))
         if isinstance(exc, openai.APIStatusError):
             status = exc.status_code
             if status >= 500:
-                return TransientError(f"{name} 服务端错误（HTTP {status}）")
+                return TransientError(
+                    tr("{name} 服务端错误（HTTP {status}）", name=name, status=status)
+                )
             return LLMCallError(
-                f"{name} 拒绝了请求（HTTP {status}）：{safe_detail(exc.message, key)}"
+                tr(
+                    "{name} 拒绝了请求（HTTP {status}）：{v}",
+                    name=name,
+                    status=status,
+                    v=safe_detail(exc.message, key),
+                )
             )
-        return LLMCallError(f"调用 {name} 出错：{type(exc).__name__}：{safe_detail(exc, key)}")
+        return LLMCallError(
+            tr(
+                "调用 {name} 出错：{__name__}：{v}",
+                name=name,
+                __name__=type(exc).__name__,
+                v=safe_detail(exc, key),
+            )
+        )

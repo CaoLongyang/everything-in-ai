@@ -42,6 +42,8 @@ nav#tabs button.on { color: var(--ink); font-weight: 700; border-bottom-color: v
 .gsearch input { width: min(440px, 100%); }
 .vault-pill { font-size: 13px; color: var(--muted); border: 1px solid var(--line); background: var(--panel); border-radius: 4px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
 .vault-pill b { color: var(--good); font-weight: 400; }
+.lang { font-size: 13px; color: var(--muted); background: none; border: none; padding: 5px 0; cursor: pointer; white-space: nowrap; }
+.lang:hover { color: var(--ink); }
 .you-strip { background: var(--soft); border-bottom: 1px solid var(--line); }
 .you-strip .in { max-width: 1200px; margin: 0 auto; padding: 10px 24px; display: flex; gap: 12px; align-items: center; font-size: 14px; flex-wrap: wrap; }
 .you-strip .k { color: var(--muted); }
@@ -156,11 +158,11 @@ label.check { display: inline-flex; gap: 6px; align-items: center; color: var(--
 .hl-group > .gh button { margin-left: auto; font-size: 12.5px; }
 .formula { font-size: 15px; margin: 8px 0 4px; }
 .why-h { margin: 14px 0 4px; font-size: 13.5px; }
-.bar { display: grid; grid-template-columns: 5em 1fr 5.5em; gap: 8px; align-items: center; font-size: 13px; margin: 3px 0; }
-.bar .track { height: 8px; background: var(--line2); border-radius: 4px; overflow: hidden; }
-.bar .fill { height: 100%; background: var(--accent); }
-.bar .c { font: 12px var(--mono); color: var(--muted); text-align: right; }
-.bar .c.up { color: var(--good); }
+.wbar { display: grid; grid-template-columns: 5em 1fr 5.5em; gap: 8px; align-items: center; font-size: 13px; margin: 3px 0; }
+.wbar .track { height: 8px; background: var(--line2); border-radius: 4px; overflow: hidden; }
+.wbar .fill { height: 100%; background: var(--accent); }
+.wbar .c { font: 12px var(--mono); color: var(--muted); text-align: right; }
+.wbar .c.up { color: var(--good); }
 #whyRecent div { font-size: 12.5px; color: var(--ink2); padding: 2px 0; }
 .why-btn { margin-left: auto; font-size: 12.5px; padding: 2px 10px; border-radius: 999px; color: var(--muted); }
 .why-btn[aria-expanded="true"] { color: var(--ink); border-color: var(--ink); }
@@ -428,6 +430,7 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
     </nav>
     <div class="gsearch"><input type="search" id="gq" placeholder="搜你说过的话、画像、新闻……  回车搜索" spellcheck="false"></div>
     <button class="vault-pill" id="vaultPill" title="换一个知识库"><b>●</b> <span id="vaultName">还没打开知识库</span></button>
+    <button class="lang" id="langBtn">English</button>
   </div>
   <div class="you-strip" id="youStrip" hidden><div class="in"><span class="k">你：</span><span class="v" id="youLabels"></span><button id="youMore">看我的画像 →</button></div></div>
 </header>
@@ -887,6 +890,49 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
 const TOKEN = "__TOKEN__";
 const DEFAULT_VAULT = __DEFAULT_VAULT__;
 const $ = (s) => document.querySelector(s);
+
+// ---------- 界面语言（docs/specs/i18n.md）：中文原文当钥匙，英文由 eia app 塞进 EN ----------
+const EN = window.EIA_EN || __EN__;
+const LANG = (() => {
+  const vault = window.EIA_LANG || __LANGUAGE__;  // 默认知识库的 config.yaml 写了就听它的
+  if (vault) return vault;
+  const saved = store("eia.lang");
+  if (saved === "zh" || saved === "en") return saved;
+  return /^zh/i.test(navigator.language || "") ? "zh" : "en";
+})();
+document.documentElement.lang = LANG === "zh" ? "zh-CN" : "en";
+function tr(text, ...args) {
+  const t = LANG === "zh" ? text : (EN[text] ?? text);
+  return args.length ? t.replace(/\{(\d+)\}/g, (m, i) => String(args[i] ?? m)) : t;
+}
+// 命令输出里的一句（钥匙和 Python 里的 tr() 一样）→ 正则；{名字} 换成通配，第一个通配可以取出来
+function trRe(key) {
+  const text = LANG === "zh" ? key : (EN[key] ?? key);
+  const parts = text.split(/\{\w*(?:[:!][^{}]*)?\}/).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return new RegExp(parts.join("(\\S.*?)"));
+}
+const trKey = (text) => text;  // 只登记钥匙：值是程序里的数据（例如来源「画像」），显示时再 tr()
+function translatePage(root = document.body) {
+  if (LANG === "zh") return;
+  const look = (v) => EN[v.replace(/\s+/g, " ").trim()];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.parentElement && /^(SCRIPT|STYLE)$/.test(n.parentElement.tagName)) continue;
+    const hit = look(n.nodeValue);
+    if (hit) n.nodeValue = n.nodeValue.match(/^\s*/)[0] + hit + n.nodeValue.match(/\s*$/)[0];
+  }
+  for (const el of root.querySelectorAll("[placeholder],[title],[aria-label]"))
+    for (const a of ["placeholder", "title", "aria-label"]) { const v = el.getAttribute(a); const hit = v && look(v); if (hit) el.setAttribute(a, hit); }
+  const title = look(document.title); if (title) document.title = title;
+}
+translatePage();
+async function switchLanguage() {
+  const next = LANG === "zh" ? "en" : "zh";
+  store("eia.lang", next);
+  if (!window.EIA_DEMO) await api("set_language", { language: next });
+  if (window.EIA_DEMO) { window.EIA_DEMO.switchLanguage(next); return; }
+  location.reload();
+}
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 function store(key, value) { try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch { return null; } }
@@ -896,7 +942,7 @@ async function api(action, params = {}) {
   if (window.EIA_DEMO) return window.EIA_DEMO.call(action, params);  // 网上的演示：数据是虚构的，见 scripts/build_demo.py
   const res = await fetch("/api", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Playground-Token": TOKEN },
+    headers: { "Content-Type": "application/json", "X-Playground-Token": TOKEN, "X-Eia-Lang": LANG },
     body: JSON.stringify({ action, params: { vault: $("#vault").value.trim(), ...params } }),
   });
   return res.json();
@@ -907,14 +953,14 @@ function terminal(target, r) {
   if (!box) return;
   if (r.error) { box.innerHTML = `<div class="out fail"><pre><span class="err">${esc(r.error)}</span></pre></div>`; return; }
   const ok = r.exit_code === 0;
-  const text = (r.stdout || "").trim() || (ok ? "完成。" : "");
+  const text = (r.stdout || "").trim() || (ok ? tr("完成。") : "");
   box.innerHTML = `<div class="out ${ok ? "good" : "fail"}"><pre>${esc(text)}${r.stderr ? `\n<span class="err">${esc(r.stderr.trim())}</span>` : ""}</pre>
-    <details><summary>技术细节</summary><code>$ ${esc(r.command)}</code> · ${ok ? "成功" : `退出码 ${r.exit_code}`} · ${r.seconds} 秒</details></div>`;
+    <details><summary>${tr("技术细节")}</summary><code>$ ${esc(r.command)}</code> · ${ok ? tr("成功") : `${tr("退出码")} ${r.exit_code}`} ${tr("· {0} 秒", r.seconds)}</details></div>`;
 }
 
 // ---------- 聊聊 ----------
 let chatSession = "";
-const DEPTH_NAMES = { light: "只问轻松的", mixed: "轻松为主，加几个深一点的", deep: "多问深的" };
+const DEPTH_NAMES = { light: tr("只问轻松的"), mixed: tr("轻松为主，加几个深一点的"), deep: tr("多问深的") };
 
 function chatBubble(cls, html) {
   const log = $("#chatLog");
@@ -928,12 +974,12 @@ function chatShow(r) {
   chatSession = r.session;
   if (r.question) {
     chatBubble("it", `${r.said ? esc(r.said) : ""}<span class="q">${esc(r.question)}</span>`);
-    if (r.wrap_hint) chatBubble("note", "已经聊了不少了，想结束就点「先到这」");
+    if (r.wrap_hint) chatBubble("note", tr("已经聊了不少了，想结束就点「先到这」"));
     $("#chatInput").hidden = false;
     $("#chatText").focus();
   } else {
     chatBubble("it", esc(r.said));
-    chatBubble("note", r.saved ? `已存 ${esc(r.saved)}，下次生成画像时会用上` : "这次没有回答任何问题，什么都没存。");
+    chatBubble("note", r.saved ? `${tr("已存 {0}，下次生成画像时会用上", esc(r.saved))}` : tr("这次没有回答任何问题，什么都没存。"));
     $("#chatInput").hidden = true;
     chatSession = "";
     $("#chatPlanBtn").disabled = false;
@@ -942,7 +988,7 @@ function chatShow(r) {
 
 async function chatSay(text) {
   if (!chatSession) return;
-  chatBubble("me", esc(text || "（跳过）"));
+  chatBubble("me", esc(text || tr("（跳过）")));
   $("#chatText").value = "";
   for (const b of document.querySelectorAll("#chatInput button")) b.disabled = true;
   try { chatShow(await api("chat_answer", { session: chatSession, text })); }
@@ -953,7 +999,7 @@ $("#chatPlanBtn").addEventListener("click", async () => {
   const r = await api("chat_plan");
   if (r.error) { $("#chatConsent").hidden = false; $("#chatConsentText").textContent = r.error; $("#chatStartBtn").hidden = true; return; }
   $("#chatStartBtn").hidden = false;
-  $("#chatConsentText").textContent = `这次聊天会把画像的结论、访谈设置${r.answers ? `、你以前写的 ${r.answers} 条访谈回答` : ""}，以及你这次说的话，发给 ${r.model}（${r.service}）。不发你的聊天记录。每一轮大约发 ${r.chars} 字以上。深度：${DEPTH_NAMES[r.depth] || r.depth}（在「访谈设置」里改）。`;
+  $("#chatConsentText").textContent = `${tr("这次聊天会把画像的结论、访谈设置")}${r.answers ? `${tr("、你以前写的 {0} 条访谈回答", r.answers)}` : ""}${tr("，以及你这次说的话，发给 {0}（{1}）。不发你的聊天记录。每一轮大约发 {2} 字以上。深度：{3}（在「访谈设置」里改）。", r.model, r.service, r.chars, DEPTH_NAMES[r.depth] || r.depth)}`;
   $("#chatConsent").hidden = false;
 });
 
@@ -961,7 +1007,7 @@ $("#chatStartBtn").addEventListener("click", async () => {
   $("#chatConsent").hidden = true;
   $("#chatPlanBtn").disabled = true;
   $("#chatLog").innerHTML = "";
-  chatBubble("note", "随时可以点下面的按钮换话题、跳过或结束。");
+  chatBubble("note", tr("随时可以点下面的按钮换话题、跳过或结束。"));
   chatShow(await api("chat_start"));
   if (!chatSession) $("#chatPlanBtn").disabled = false;
 });
@@ -987,26 +1033,26 @@ const after = {
   chats_dump(r) {
     const list = $("#dumpList");
     if (r.error || !r.records) { list.innerHTML = ""; return; }
-    if (!r.records.length) { list.innerHTML = `<div class="empty">没有符合条件的消息。</div>`; return; }
-    const who = { user: "我", assistant: "AI", note: "我的笔记" };
-    list.innerHTML = `<p class="hint">共 ${r.total} 条${r.total > r.records.length ? `，显示前 ${r.records.length} 条` : ""}</p>` +
-      r.records.map((m) => `<div class="msg ${m.role}"><div class="who">${who[m.role] || m.role} · ${esc(m.time ? m.time.slice(0, 16).replace("T", " ") : "无时间")} · <span class="chip">${esc(m.platform)}</span>${esc(m.title)}</div><div class="text">${esc(m.text)}</div></div>`).join("");
+    if (!r.records.length) { list.innerHTML = `<div class="empty">${tr("没有符合条件的消息。")}</div>`; return; }
+    const who = { user: tr("我"), assistant: "AI", note: tr("我的笔记") };
+    list.innerHTML = `<p class="hint">${tr("共 {0} 条", r.total)}${r.total > r.records.length ? `${tr("，显示前 {0} 条", r.records.length)}` : ""}</p>` +
+      r.records.map((m) => `<div class="msg ${m.role}"><div class="who">${who[m.role] || m.role} · ${esc(m.time ? m.time.slice(0, 16).replace("T", " ") : tr("无时间"))} · <span class="chip">${esc(m.platform)}</span>${esc(m.title)}</div><div class="text">${esc(m.text)}</div></div>`).join("");
   },
   headlines_run() { run("headlines_list"); refreshHome(); },
-  profile_plan(r) { $("#pfRunBtn").disabled = !(r.exit_code === 0 && /第 2 步要把/.test(r.stdout)); },
-  profile_ask_plan(r) { $("#pfAskBtn").disabled = !(r.exit_code === 0 && /出访谈问题/.test(r.stdout)); },
+  profile_plan(r) { $("#pfRunBtn").disabled = !(r.exit_code === 0 && trRe("第 2 步要把 {n} 个对话、{send_chars} 字发给 {model}（{service}）；第 3 步只发第 2 步得到的观察和原话摘录。").test(r.stdout)); },
+  profile_ask_plan(r) { $("#pfAskBtn").disabled = !(r.exit_code === 0 && trRe("共 {chars} 字发给 {model}（{service}）出访谈问题。不发你的对话和原话。").test(r.stdout)); },
   profile_ask(r) { $("#pfAskBtn").disabled = true; },
   profile_run(r) {
     $("#pfRunBtn").disabled = true;
-    if (r.exit_code === 0) { const m = r.stdout.match(/已写画像\s+(\S.*?\.md)/); loadProfiles(m ? m[1] : ""); refreshHome(); }
+    if (r.exit_code === 0) { const m = r.stdout.match(trRe("已写画像  {v}")); loadProfiles(m ? m[1] : ""); refreshHome(); }
   },
   schedule_install() { run("schedule_status"); },
   digest_picks(r) { drawPicks(r); },
   digest_run() { run("digest_picks"); },
-  interests_plan(r) { $("#nameBtn").disabled = !(r.exit_code === 0 && /下一步要把/.test(r.stdout)); },
+  interests_plan(r) { $("#nameBtn").disabled = !(r.exit_code === 0 && trRe("下一步要把 {excerpt_count} 段摘录、共 {excerpt_chars} 字发给 {model}（{service}）起名。").test(r.stdout)); },
   interests_name(r) { $("#nameBtn").disabled = true; if (r.exit_code === 0) loadInterests(); },
-  interests_learn_plan(r) { $("#learnBtn").disabled = !(r.exit_code === 0 && /要把兴趣清单/.test(r.stdout)); },
-  interests_suggest_plan(r) { $("#suggestBtn").disabled = !(r.exit_code === 0 && /要把画像/.test(r.stdout)); },
+  interests_learn_plan(r) { $("#learnBtn").disabled = !(r.exit_code === 0 && trRe("要把兴趣清单和 {feedback} 条评价（报道标题、你写的理由）共 {chars} 字发给 {model}（{service}）。").test(r.stdout)); },
+  interests_suggest_plan(r) { $("#suggestBtn").disabled = !(r.exit_code === 0 && trRe("要把画像「兴趣」一章的结论（{topics} 个兴趣、{chars} 字；没有对话原文、证据原话和「关于我」）发给 {model}（{service}）。").test(r.stdout)); },
   interests_suggest(r) { $("#suggestBtn").disabled = true; if (r.exit_code === 0) loadInterests(); },
   interests_learn(r) { $("#learnBtn").disabled = true; if (r.exit_code === 0) loadInterests(); },
   schedule_remove() { run("schedule_status"); },
@@ -1019,20 +1065,20 @@ const after = {
     drawHeadlines();
   },
   llm_ask(r) {
-    $("#answer").innerHTML = r.error ? `<div class="answer bad">${esc(r.error)}</div>` : `<div class="answer">${esc(r.answer)}</div><p class="hint">${r.seconds} 秒</p>`;
+    $("#answer").innerHTML = r.error ? `<div class="answer bad">${esc(r.error)}</div>` : `<div class="answer">${esc(r.answer)}</div><p class="hint">${r.seconds} ${tr("秒")}</p>`;
   },
 };
 
 async function run(action, button) {
   if (button) button.disabled = true;
   const out = document.querySelector(`[data-out="${action}"]`);
-  if (out) out.innerHTML = `<div class="out"><span class="running">运行中……有的操作要几分钟，请别关掉页面。</span></div>`;
+  if (out) out.innerHTML = `<div class="out"><span class="running">${tr("运行中……有的操作要几分钟，请别关掉页面。")}</span></div>`;
   try {
     const r = await api(action, params[action] ? params[action]() : {});
     if (r.command || r.error) terminal(action, r);
     if (after[action]) after[action](r);
   } catch (err) {
-    if (out) out.innerHTML = `<div class="out fail"><pre class="err">连不上 eia：${esc(err)}。启动它的那个命令窗口还开着吗？</pre></div>`;
+    if (out) out.innerHTML = `<div class="out fail"><pre class="err">${tr("连不上 eia：{0}。启动它的那个命令窗口还开着吗？", esc(err))}</pre></div>`;
   } finally { if (button) button.disabled = false; }
 }
 
@@ -1043,7 +1089,7 @@ let hlData = { classified: false, groups: [], explore: null, weights: [], recent
 
 async function refreshHome() {
   const vault = $("#vault").value.trim();
-  $("#vaultName").textContent = vault ? vault.split(/[\\/]/).filter(Boolean).pop() : "还没打开知识库";
+  $("#vaultName").textContent = vault ? vault.split(/[\\/]/).filter(Boolean).pop() : tr("还没打开知识库");
   const r = vault ? await api("info") : { is_vault: false };
   const ready = !r.error && r.is_vault;
   const chats = ready ? r.counts.chats : 0;
@@ -1052,14 +1098,14 @@ async function refreshHome() {
   if (hasProfile) $("#youLabels").textContent = r.profile.labels.join("  ·  ") || r.profile.title;
 
   const steps = [
-    { done: ready, title: "选一个文件夹当知识库", text: "所有东西都会放在这个文件夹里。已经有了就填它的路径；没有就新建一个空的。", btn: "选择文件夹", go: () => showManage("vault") },
-    { done: chats > 0, title: "导入你的 AI 聊天记录", text: "先在 ChatGPT 等网站的设置里申请「导出数据」，收到压缩包后选中它就行，不用解压。", btn: "导入对话", go: () => showManage("import") },
-    { done: ready && !!(r.llm && r.llm.key), optional: true, title: "连接一个 AI 服务", text: "写画像需要 AI。可以用 DeepSeek（便宜），也可以用电脑本机的模型（不联网，但慢一些）。", btn: "设置 AI", go: () => showManage("settings") },
-    { done: hasProfile, title: "生成你的第一份画像", text: "大约 10 分钟。发送之前会先告诉你要发什么、发多少字，你点「确认」才会发。", btn: "去生成", go: () => showTab("me") },
+    { done: ready, title: tr("选一个文件夹当知识库"), text: tr("所有东西都会放在这个文件夹里。已经有了就填它的路径；没有就新建一个空的。"), btn: tr("选择文件夹"), go: () => showManage("vault") },
+    { done: chats > 0, title: tr("导入你的 AI 聊天记录"), text: tr("先在 ChatGPT 等网站的设置里申请「导出数据」，收到压缩包后选中它就行，不用解压。"), btn: tr("导入对话"), go: () => showManage("import") },
+    { done: ready && !!(r.llm && r.llm.key), optional: true, title: tr("连接一个 AI 服务"), text: tr("写画像需要 AI。可以用 DeepSeek（便宜），也可以用电脑本机的模型（不联网，但慢一些）。"), btn: tr("设置 AI"), go: () => showManage("settings") },
+    { done: hasProfile, title: tr("生成你的第一份画像"), text: tr("大约 10 分钟。发送之前会先告诉你要发什么、发多少字，你点「确认」才会发。"), btn: tr("去生成"), go: () => showTab("me") },
   ];
   const now = steps.findIndex((x) => !x.done);
   $("#stepList").innerHTML = steps.map((x, i) => `<div class="step ${x.done ? "done" : i === now ? "now" : "todo"}"><div class="dot">${x.done ? "✓" : i + 1}</div><div>
-      <h3>${x.title}${x.optional ? ` <small class="hint">（可以先跳过）</small>` : ""}</h3><p>${x.text}</p>
+      <h3>${x.title}${x.optional ? ` <small class="hint">${tr("（可以先跳过）")}</small>` : ""}</h3><p>${x.text}</p>
       ${i === now ? `<button class="primary" data-step="${i}">${x.btn}</button>` : ""}</div></div>`).join("");
   $("#stepList").querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => steps[+b.dataset.step].go()));
 
@@ -1070,18 +1116,18 @@ async function refreshHome() {
   const next = !fresh && now >= 0 ? steps[now] : null;
   banner.hidden = !next || store("eia.hideBanner") === String(now);
   if (next) {
-    banner.innerHTML = `<b>还差一步：${next.title}</b><span class="hint" style="margin:0">${next.text}</span><button class="primary" id="bannerGo">${next.btn}</button><button class="link x" id="bannerX">以后再说</button>`;
+    banner.innerHTML = `<b>${tr("还差一步：")}${next.title}</b><span class="hint" style="margin:0">${next.text}</span><button class="primary" id="bannerGo">${next.btn}</button><button class="link x" id="bannerX">${tr("以后再说")}</button>`;
     $("#bannerGo").addEventListener("click", next.go);
     $("#bannerX").addEventListener("click", () => { store("eia.hideBanner", String(now)); banner.hidden = true; });
   }
   drawVault(r);
   if (fresh) return;
   const d = new Date();
-  $("#todayMeta").textContent = `${d.getMonth() + 1} 月 ${d.getDate()} 日 星期${"日一二三四五六"[d.getDay()]} · 知识库里有 ${chats} 个对话`;
+  $("#todayMeta").textContent = `${d.toLocaleDateString(LANG === "zh" ? "zh-CN" : "en-US", { month: "long", day: "numeric", weekday: "long" })} ${tr("· 知识库里有 {0} 个对话", chats)}`;
   run("headlines_list"); run("digest_picks");
 }
 
-const ACT_NAME = { split: "拆开了", open: "点开了", like: "多看这类", dislike: "少看这类", hide: "不看这类", restore: "恢复了", read: "读了", skip: "划走", share: "复制了链接", clip: "剪藏了", asked: "问了 AI" };
+const ACT_NAME = { split: tr("拆开了"), open: tr("点开了"), like: tr("多看这类"), dislike: tr("少看这类"), hide: tr("不看这类"), restore: tr("恢复了"), read: tr("读了"), skip: tr("划走"), share: tr("复制了链接"), clip: tr("剪藏了"), asked: tr("问了 AI") };
 
 // 读了多久：点开原文后试用台切到后台，回来时算离开了多久；最多算 10 分钟，在后端截（profile.delta-reading.md 第 2 节）
 let pendingRead = null;
@@ -1096,8 +1142,8 @@ document.addEventListener("visibilitychange", () => {
 });
 // 复制链接：复制成功才记一条 share
 async function copyLink(btn, url, params) {
-  try { await navigator.clipboard.writeText(url); } catch { btn.textContent = "复制不了"; return; }
-  btn.textContent = "已复制"; btn.classList.add("on");
+  try { await navigator.clipboard.writeText(url); } catch { btn.textContent = tr("复制不了"); return; }
+  btn.textContent = tr("已复制"); btn.classList.add("on");
   api("headlines_event", { ...params, event: "share" });
 }
 // 出现过：看得见的条目每次打开试用台报一次，第 3 个不同的日子还没点过算划走（后端判断）
@@ -1115,21 +1161,21 @@ let hlRestOpen = false;  // 「其余 n 条」默认收起
 
 function hlBrief(e) {
   const b = e.brief || {};
-  if (!b.what) return `<div class="brief none">还没有摘要<button data-brief="${esc(e.id)}">现在写</button></div>`;
-  const line = (k, label) => (b[k] ? `<p><b>${label}</b>：${esc(b[k])}</p>` : "");
-  return `<div class="brief">${line("new", "这次新的")}${line("what", "发生了什么")}${line("why", "为什么重要")}${line("you", "和你有什么关系")}</div>`;
+  if (!b.what) return `<div class="brief none">${tr("还没有摘要")}<button data-brief="${esc(e.id)}">${tr("现在写")}</button></div>`;
+  const line = (k, label) => (b[k] ? `<p><b>${label}</b>${tr("：")}${esc(b[k])}</p>` : "");
+  return `<div class="brief">${line("new", tr("这次新的"))}${line("what", tr("发生了什么"))}${line("why", tr("为什么重要"))}${line("you", tr("和你有什么关系"))}</div>`;
 }
 function hlItem(e, n, full = false) {
   const why = hlData.classified && e.interest
-    ? `<div class="why">${esc(e.direction)} 权重 ${fmt(e.weight)} × 和「${esc(e.interest)}」相似 ${fmt(e.similarity)} = ${fmt(e.score)}</div>` : "";
-  const tags = (e.explore ? `<span class="tag explore">换换口味</span>` : "") + (e.daily === "新进展" ? `<span class="tag progress">有新进展</span>` : "") + (hlData.classified ? `<span class="tag">${esc(e.direction)}</span>` : "");
-  const split = e.merged ? `<button data-split="${esc(e.id)}" data-d="${esc(e.direction)}">这不是同一件事</button>` : "";
+    ? `<div class="why">${esc(tr(e.direction))} ${tr("权重 {0} × 和「{1}」相似 {2} =", fmt(e.weight), esc(e.interest), fmt(e.similarity))} ${fmt(e.score)}</div>` : "";
+  const tags = (e.explore ? `<span class="tag explore">${tr("换换口味")}</span>` : "") + (e.daily === "新进展" ? `<span class="tag progress">${tr("有新进展")}</span>` : "") + (hlData.classified ? `<span class="tag">${esc(tr(e.direction))}</span>` : "");
+  const split = e.merged ? `<button data-split="${esc(e.id)}" data-d="${esc(e.direction)}">${tr("这不是同一件事")}</button>` : "";
   const link = (e.sources[0] || {}).url || "";
-  const share = link ? `<button data-share="${esc(link)}" data-k="${esc(e.id)}" data-d="${esc(e.direction)}">复制链接</button>` : "";
-  const acts = hlData.classified ? `<div class="quiet-acts"><button data-ev="like" data-k="${esc(e.id)}" data-d="${esc(e.direction)}"${e.vote === "like" ? ' class="on" disabled' : ""}>多看这类</button><button data-ev="dislike" data-k="${esc(e.id)}" data-d="${esc(e.direction)}"${e.vote === "dislike" ? ' class="on no" disabled' : ""}>少看这类</button>${share}${split}</div>` : "";
+  const share = link ? `<button data-share="${esc(link)}" data-k="${esc(e.id)}" data-d="${esc(e.direction)}">${tr("复制链接")}</button>` : "";
+  const acts = hlData.classified ? `<div class="quiet-acts"><button data-ev="like" data-k="${esc(e.id)}" data-d="${esc(e.direction)}"${e.vote === "like" ? ' class="on" disabled' : ""}>${tr("多看这类")}</button><button data-ev="dislike" data-k="${esc(e.id)}" data-d="${esc(e.direction)}"${e.vote === "dislike" ? ' class="on no" disabled' : ""}>${tr("少看这类")}</button>${share}${split}</div>` : "";
   return `<div class="hl"><div class="n">${String(n).padStart(2, "0")}</div><div><h4>${tags}${esc(e.title)}</h4>
-      ${full ? hlBrief(e) : ""}<div class="m"><b>${e.count} 家媒体</b>在报道 · ${esc(e.sources.slice(0, 3).map((x) => x.publisher).join("、"))}${e.sources.length > 3 ? " 等" : ""} · ${esc((e.created || "").slice(0, 10))}</div>${why}${acts}</div>
-      <details data-k="${esc(e.id)}" data-d="${esc(e.direction)}"><summary>看看各家怎么报道</summary><ul>${e.sources.map((x) => `<li><b>${esc(x.publisher)}</b> · <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a></li>`).join("")}</ul></details></div>`;
+      ${full ? hlBrief(e) : ""}<div class="m"><b>${e.count} ${tr("家媒体")}</b>${tr("在报道 ·")} ${esc(e.sources.slice(0, 3).map((x) => x.publisher).join(tr("、")))}${e.sources.length > 3 ? tr(" 等") : ""} · ${esc((e.created || "").slice(0, 10))}</div>${why}${acts}</div>
+      <details data-k="${esc(e.id)}" data-d="${esc(e.direction)}"><summary>${tr("看看各家怎么报道")}</summary><ul>${e.sources.map((x) => `<li><b>${esc(x.publisher)}</b> · <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a></li>`).join("")}</ul></details></div>`;
 }
 
 function drawHeadlines() {
@@ -1137,32 +1183,32 @@ function drawHeadlines() {
   const total = hlData.groups.reduce((n, g) => n + g.items.length, 0) + (hlData.explore ? 1 : 0);
   $("#whyBtn").hidden = !hlData.classified;
   if (!hlData.classified) closeWhy();
-  if (!total) { box.innerHTML = `<div class="empty">还没有大事。到「管理 → 新闻雷达」运行一次，或者设置每天自动运行。</div>`; more.hidden = true; return; }
+  if (!total) { box.innerHTML = `<div class="empty">${tr("还没有大事。到「管理 → 新闻雷达」运行一次，或者设置每天自动运行。")}</div>`; more.hidden = true; return; }
   if (!hlData.classified) {
     const all = hlData.groups.flatMap((g) => g.items);
     const shown = hlExpanded ? all : all.slice(0, 5);
-    box.innerHTML = (hlData.note ? `<p class="hint">${esc(hlData.note)}（配好本机向量模型后会按兴趣分组）</p>` : "") + shown.map((e, i) => hlItem(e, i + 1)).join("");
+    box.innerHTML = (hlData.note ? `<p class="hint">${esc(hlData.note)}${tr("（配好本机向量模型后会按兴趣分组）")}</p>` : "") + shown.map((e, i) => hlItem(e, i + 1)).join("");
     more.hidden = all.length <= 5;
-    more.textContent = hlExpanded ? "收起" : `看全部 ${all.length} 条 →`;
+    more.textContent = hlExpanded ? tr("收起") : `${tr("看全部 {0} 条 →", all.length)}`;
   } else {
     more.hidden = true;
     let n = 0, html = "";
     const daily = hlData.daily || [], picked = new Set(daily.map((e) => e.id));
     const restOf = (g) => ({ ...g, items: g.items.filter((e) => !picked.has(e.id)) });
-    if (daily.length) html += `<div class="daily"><div class="gh"><h4>今天的 ${daily.length} 条</h4><span class="w">按你的兴趣挑的，当天不变</span></div>${daily.map((e) => hlItem(e, ++n, true)).join("")}</div>`;
+    if (daily.length) html += `<div class="daily"><div class="gh"><h4>${tr("今天的 {0} 条", daily.length)}</h4><span class="w">${tr("按你的兴趣挑的，当天不变")}</span></div>${daily.map((e) => hlItem(e, ++n, true)).join("")}</div>`;
     let rest = "";
     if (hlData.explore && !picked.has(hlData.explore.id)) rest += hlItem(hlData.explore, ++n);
     const groups = hlData.groups.map(restOf).filter((g) => g.items.length);
     const open = groups.filter((g) => !g.hidden), hidden = groups.filter((g) => g.hidden);
     if (!hlGroupInit && open.length) { hlGroupOpen.add(open[0].direction); hlGroupInit = true; }
     for (const g of open) {
-      rest += `<details class="hl-group" data-g="${esc(g.direction)}" ${hlGroupOpen.has(g.direction) ? "open" : ""}><summary class="gh"><h4>${esc(g.direction)}</h4><span class="w">权重 ${fmt(g.weight)} · ${g.items.length} 条</span><button class="link" data-ev="hide" data-d="${esc(g.direction)}">不看这类</button></summary>
+      rest += `<details class="hl-group" data-g="${esc(g.direction)}" ${hlGroupOpen.has(g.direction) ? "open" : ""}><summary class="gh"><h4>${esc(tr(g.direction))}</h4><span class="w">${tr("权重 {0} · {1} 条", fmt(g.weight), g.items.length)}</span><button class="link" data-ev="hide" data-d="${esc(g.direction)}">${tr("不看这类")}</button></summary>
         ${g.items.map((e) => hlItem(e, ++n)).join("")}</details>`;
     }
-    if (hidden.length) rest += `<details class="hl-group"><summary>收起的方向（${hidden.length}）</summary>${hidden.map((g) => `<div class="hl-group"><div class="gh"><h4>${esc(g.direction)}</h4><span class="w">${g.items.length} 条</span><button class="link" data-ev="restore" data-d="${esc(g.direction)}">恢复</button></div>${g.items.map((e) => hlItem(e, ++n)).join("")}</div>`).join("")}</details>`;
+    if (hidden.length) rest += `<details class="hl-group"><summary>${tr("收起的方向（{0}）", hidden.length)}</summary>${hidden.map((g) => `<div class="hl-group"><div class="gh"><h4>${esc(tr(g.direction))}</h4><span class="w">${g.items.length} ${tr("条")}</span><button class="link" data-ev="restore" data-d="${esc(g.direction)}">${tr("恢复")}</button></div>${g.items.map((e) => hlItem(e, ++n)).join("")}</div>`).join("")}</details>`;
     const restCount = groups.reduce((k, g) => k + g.items.length, 0) + (hlData.explore && !picked.has(hlData.explore.id) ? 1 : 0);
     if (!daily.length) html += rest;
-    else if (restCount) html += `<details class="hl-rest" ${hlRestOpen ? "open" : ""}><summary>其余 ${restCount} 条</summary>${rest}</details>`;
+    else if (restCount) html += `<details class="hl-rest" ${hlRestOpen ? "open" : ""}><summary>${tr("其余 {0} 条", restCount)}</summary>${rest}</details>`;
     box.innerHTML = html;
   }
   // preventDefault：「不看这类」在方向标题里，点它不要顺带展开 / 收起这个方向
@@ -1171,14 +1217,14 @@ function drawHeadlines() {
   const restBox = box.querySelector(".hl-rest");
   if (restBox) restBox.addEventListener("toggle", () => { hlRestOpen = restBox.open; if (hlRestOpen) reportSeen([...hlGroupOpen].flatMap(groupItems)); });
   box.querySelectorAll("[data-brief]").forEach((b) => b.addEventListener("click", async () => {
-    if (!confirm("会把这条大事各家的标题、摘要，和画像「兴趣」里最像的几个要点发给 AI，写三句话。继续？")) return;
-    b.disabled = true; b.textContent = "写着……";
+    if (!confirm(tr("会把这条大事各家的标题、摘要，和画像「兴趣」里最像的几个要点发给 AI，写三句话。继续？"))) return;
+    b.disabled = true; b.textContent = tr("写着……");
     const r = await api("headlines_brief", { key: b.dataset.brief });
-    if (r.error) { alert(r.error); b.disabled = false; b.textContent = "现在写"; return; }
+    if (r.error) { alert(r.error); b.disabled = false; b.textContent = tr("现在写"); return; }
     run("headlines_list");
   }));
   box.querySelectorAll("[data-split]").forEach((b) => b.addEventListener("click", async () => {
-    if (!confirm("把最后一次并进来的报道拆成单独的一条？")) return;
+    if (!confirm(tr("把最后一次并进来的报道拆成单独的一条？"))) return;
     const r = await api("headlines_split", { key: b.dataset.split, direction: b.dataset.d });
     if (r.error) { alert(r.error); return; }
     run("headlines_list");
@@ -1221,13 +1267,13 @@ function drawWhy() {
   if (!hlData.classified) return;
   const shown = hlData.weights.filter((w) => !w.hidden);
   const max = Math.max(2, ...shown.map((w) => w.value));
-  $("#whyBars").innerHTML = shown.map((w) => `<div class="bar"><span>${esc(w.direction)}</span><div class="track"><div class="fill" style="width:${(100 * w.value / max).toFixed(1)}%"></div></div>
+  $("#whyBars").innerHTML = shown.map((w) => `<div class="wbar"><span>${esc(tr(w.direction))}</span><div class="track"><div class="fill" style="width:${(100 * w.value / max).toFixed(1)}%"></div></div>
       <span class="c ${w.change > 0 ? "up" : ""}">${fmt(w.value)}${Math.abs(w.change) >= 0.005 ? (w.change > 0 ? " ↑" : " ↓") + Math.abs(w.change).toFixed(2) : ""}</span></div>`).join("");
   $("#whyRecent").innerHTML = hlData.recent.length
-    ? hlData.recent.map((r) => `<div>${esc(r.time.slice(5, 10))} ${ACT_NAME[r.action] || esc(r.action)}${r.title ? `「${esc(r.title.slice(0, 30))}」` : ""}（${esc(r.direction)} ${signed(r.delta)}）</div>`).join("")
-    : `<div>还没有。点开大事、点「多看这类」「少看这类」，这里会记下来。</div>`;
+    ? hlData.recent.map((r) => `<div>${esc(r.time.slice(5, 10))} ${ACT_NAME[r.action] || esc(r.action)}${r.title ? tr("「{0}」", esc(r.title.slice(0, 30))) : ""}${tr("（{0} {1}）", esc(tr(r.direction)), signed(r.delta))}</div>`).join("")
+    : `<div>${tr("还没有。点开大事、点「多看这类」「少看这类」，这里会记下来。")}</div>`;
   $("#whyExplore").textContent = hlData.explore
-    ? `最上面「换换口味」那条来自你平时少看的方向（${hlData.explore.direction}，权重 ${fmt(hlData.explore.weight)}），免得越看越窄。`
+    ? `${tr("最上面「换换口味」那条来自你平时少看的方向（{0}，权重 {1}），免得越看越窄。", hlData.explore.direction, fmt(hlData.explore.weight))}`
     : "";
 }
 
@@ -1239,7 +1285,7 @@ async function hlEvent(event, key, direction, redraw = true) {
 }
 $("#hlMore").addEventListener("click", () => { hlExpanded = !hlExpanded; drawHeadlines(); });
 $("#hlClear").addEventListener("click", async () => {
-  if (!confirm("清空所有推荐记录？权重回到起点。（原记录会留一份备份）")) return;
+  if (!confirm(tr("清空所有推荐记录？权重回到起点。（原记录会留一份备份）"))) return;
   await api("headlines_events_clear");
   run("headlines_list");
 });
@@ -1268,10 +1314,10 @@ function drawVault(r) {
   const box = $("#overview");
   if (!$("#vault").value.trim()) { box.innerHTML = ""; return; }
   if (r.error) { box.innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
-  if (!r.is_vault) { box.innerHTML = `<div class="empty warn">这个文件夹还不是知识库（里面没有 config.yaml）。可以用下面的「新建」。</div>`; return; }
-  const llm = r.llm ? stat("AI 服务", esc(r.llm.text.split(" · ").pop()), r.llm.key ? "已设置好" : "还没填 key", r.llm.key ? "" : "warn") : stat("AI 服务", "还没设置", "到「设置」里选一个", "warn");
-  const hl = r.headlines ? stat("新闻雷达", `${r.headlines.feeds} 个源`, `${r.headlines.publishers} 家媒体`) : stat("新闻雷达", "还没设置", "到「设置」里打开", "warn");
-  box.innerHTML = stat("对话", r.counts.chats, "chats 文件夹") + stat("大事", r.counts.headlines, "inbox/headlines 文件夹") + llm + hl;
+  if (!r.is_vault) { box.innerHTML = `<div class="empty warn">${tr("这个文件夹还不是知识库（里面没有 config.yaml）。可以用下面的「新建」。")}</div>`; return; }
+  const llm = r.llm ? stat(tr("AI 服务"), esc(r.llm.text.split(" · ").pop()), r.llm.key ? tr("已设置好") : tr("还没填 key"), r.llm.key ? "" : "warn") : stat(tr("AI 服务"), tr("还没设置"), tr("到「设置」里选一个"), "warn");
+  const hl = r.headlines ? stat(tr("新闻雷达"), `${r.headlines.feeds} ${tr("个源")}`, `${r.headlines.publishers} ${tr("家媒体")}`) : stat(tr("新闻雷达"), tr("还没设置"), tr("到「设置」里打开"), "warn");
+  box.innerHTML = stat(tr("对话"), r.counts.chats, tr("chats 文件夹")) + stat(tr("大事"), r.counts.headlines, tr("inbox/headlines 文件夹")) + llm + hl;
 }
 
 // ---------- 我（画像） ----------
@@ -1285,12 +1331,12 @@ async function loadProfiles(open = "") {
   const box = $("#profileList");
   if (r.error) { box.innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
   if (!r.profiles.length) {
-    box.innerHTML = `<div class="empty">还没有画像。</div>`;
-    $("#profileView").innerHTML = `<div class="empty">还没有画像。用右边的「生成新的画像」生成第一份：先看要发多少字，你确认后才发送。</div>`;
+    box.innerHTML = `<div class="empty">${tr("还没有画像。")}</div>`;
+    $("#profileView").innerHTML = `<div class="empty">${tr("还没有画像。用右边的「生成新的画像」生成第一份：先看要发多少字，你确认后才发送。")}</div>`;
     $("#meLabels").innerHTML = ""; $("#meMeta").textContent = "";
     return;
   }
-  box.innerHTML = r.profiles.map((p) => `<button data-p="${esc(p.path)}"><span class="t">${esc(p.title)}</span><span class="p">${esc(p.period || "")}${p.chats ? ` · ${p.chats} 个对话` : ""}${p.model ? ` · ${esc(p.model)}` : ""}</span></button>`).join("");
+  box.innerHTML = r.profiles.map((p) => `<button data-p="${esc(p.path)}"><span class="t">${esc(p.title)}</span><span class="p">${esc(p.period || "")}${p.chats ? ` ${tr("· {0} 个对话", p.chats)}` : ""}${p.model ? ` · ${esc(p.model)}` : ""}</span></button>`).join("");
   box.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => openProfile(b.dataset.p)));
   openProfile(open || currentProfile || r.profiles[0].path);
 }
@@ -1334,21 +1380,21 @@ async function openProfile(path) {
   currentProfile = path;
   $("#profileList").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.p === path));
   const view = $("#profileView");
-  view.innerHTML = `<div class="empty">加载中……</div>`;
+  view.innerHTML = `<div class="empty">${tr("加载中……")}</div>`;
   const r = await api("profile", { path });
   if (r.error) { view.innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
   const { text, notes } = splitFootnotes(r.body);
   let labels = [];
   const clean = text.replace(/^(?:\*\*一句话的你：\*\*|# 你：)\s*(.*)$/m, (m, l) => { labels = l.split("·").map((x) => x.trim()).filter(Boolean); return ""; });
   const chapters = splitChapters(clean).filter((c) => c.name !== "目录" && c.name !== "证据");
-  $("#meSub").textContent = `AI 读了你的 ${r.meta.chats || "这些"} 个对话之后，对你的理解`;
-  $("#meMeta").textContent = [r.meta.title, r.meta.period && `根据 ${r.meta.period} 的对话`, r.meta.model, "含学号等个人信息，分享前先看一遍"].filter(Boolean).join(" · ");
-  $("#meLabels").innerHTML = labels.length ? `<div class="hint" style="width:100%;margin:0">一句话的你</div>` + labels.map((l) => `<span class="tag">${esc(l)}</span>`).join("") : "";
+  $("#meSub").textContent = `${tr("AI 读了你的")} ${r.meta.chats || tr("这些")} ${tr("个对话之后，对你的理解")}`;
+  $("#meMeta").textContent = [r.meta.title, r.meta.period && `${tr("根据 {0} 的对话", r.meta.period)}`, r.meta.model, tr("含学号等个人信息，分享前先看一遍")].filter(Boolean).join(" · ");
+  $("#meLabels").innerHTML = labels.length ? `<div class="hint" style="width:100%;margin:0">${tr("一句话的你")}</div>` + labels.map((l) => `<span class="tag">${esc(l)}</span>`).join("") : "";
   view.innerHTML = chapters.map((c, i) => `<div class="ch" data-i="${i}"><button>
       <span class="no">${esc(c.no || String(i + 1).padStart(2, "0"))}</span><span class="nm">${esc(c.name)}</span>
       ${c.label ? `<span class="tag sm">${esc(c.label)}</span>` : "<span></span>"}<span class="sum">${esc(c.summary)}</span>
-      <span class="cnt">${c.count ? `${c.count} 条 ›` : "›"}</span></button><div class="body" hidden></div></div>`).join("") +
-    `<p class="hint" style="margin-top:20px"><a href="obsidian://open?path=${encodeURIComponent(r.absolute)}">在 Obsidian 中打开这份画像</a>：勾「不像我」、加自己的笔记都在那里做。</p>`;
+      <span class="cnt">${c.count ? `${c.count} ${tr("条 ›")}` : "›"}</span></button><div class="body" hidden></div></div>`).join("") +
+    `<p class="hint" style="margin-top:20px"><a href="obsidian://open?path=${encodeURIComponent(r.absolute)}">${tr("在 Obsidian 中打开这份画像")}</a>${tr("：勾「不像我」、加自己的笔记都在那里做。")}</p>`;
   view.querySelectorAll(".ch").forEach((row) => {
     const c = chapters[+row.dataset.i];
     row.querySelector("button").addEventListener("click", () => {
@@ -1359,10 +1405,10 @@ async function openProfile(path) {
         const code = body.querySelector("pre code");
         if (code && /给 AI/.test(c.name)) {
           const copy = document.createElement("button");
-          copy.className = "primary"; copy.textContent = "复制这段提示词";
+          copy.className = "primary"; copy.textContent = tr("复制这段提示词");
           copy.addEventListener("click", async () => {
-            try { await navigator.clipboard.writeText(code.textContent); copy.textContent = "已复制，贴给任何 AI 都行"; }
-            catch { copy.textContent = "复制失败，请手动选中复制"; }
+            try { await navigator.clipboard.writeText(code.textContent); copy.textContent = tr("已复制，贴给任何 AI 都行"); }
+            catch { copy.textContent = tr("复制失败，请手动选中复制"); }
           });
           code.parentElement.after(copy);
         }
@@ -1395,9 +1441,9 @@ function useVault() {
   const v = $("#vault").value.trim();
   if (v) { store("eia.vault", v); const list = [v, ...recent().filter((x) => x !== v)].slice(0, 8); store("eia.recent", JSON.stringify(list)); fillRecent(); }
   allFiles = []; currentFile = ""; folderFilter = "";
-  $("#note").innerHTML = `<div class="empty">从左边选一个文件。</div>`;
+  $("#note").innerHTML = `<div class="empty">${tr("从左边选一个文件。")}</div>`;
   allConvs = []; currentConv = ""; convPlatform = ""; lastConv = null;
-  $("#conv").innerHTML = `<div class="empty">从左边选一个对话。</div>`;
+  $("#conv").innerHTML = `<div class="empty">${tr("从左边选一个对话。")}</div>`;
   profilesLoaded = false; currentProfile = ""; hlData = { classified: false, groups: [], explore: null, weights: [], recent: [], note: "" };
   for (const id of ["dumpList", "answer"]) $("#" + id).innerHTML = "";
   document.querySelectorAll("[data-out]").forEach((el) => (el.innerHTML = ""));
@@ -1413,7 +1459,7 @@ async function loadExports() {
   const r = await api("exports");
   const box = $("#exportChips");
   if (!r.files || !r.files.length) { box.innerHTML = ""; return; }
-  box.innerHTML = `<span class="hint">项目 exports\\ 里的文件：</span>` + r.files.map((f) => `<button data-path="${esc(f.path)}">${esc(f.name)} <span class="chip">${f.mb} MB</span></button>`).join("");
+  box.innerHTML = `<span class="hint">${tr("项目 exports\\ 里的文件：")}</span>` + r.files.map((f) => `<button data-path="${esc(f.path)}">${esc(f.name)} <span class="chip">${f.mb} MB</span></button>`).join("");
   box.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
     $("#impPath").value = b.dataset.path;
     if (/^conversations-\d+\.zip$/.test(b.textContent.trim().split(" ")[0])) $("#impPlatform").value = "claude";
@@ -1429,7 +1475,7 @@ async function loadFiles() {
   if (r.error) { $("#fileList").innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; $("#fileFolders").innerHTML = ""; return; }
   allFiles = r.files;
   const top = [...new Set(allFiles.map((f) => f.folder.split("/").slice(0, 2).join("/")))].sort();
-  $("#fileFolders").innerHTML = [`<button data-f="" class="${folderFilter ? "" : "on"}">全部 ${allFiles.length}</button>`,
+  $("#fileFolders").innerHTML = [`<button data-f="" class="${folderFilter ? "" : "on"}">${tr("全部")} ${allFiles.length}</button>`,
     ...top.map((d) => `<button data-f="${esc(d)}" class="${folderFilter === d ? "on" : ""}">${esc(d)} ${allFiles.filter((f) => f.folder.startsWith(d)).length}</button>`)].join("");
   $("#fileFolders").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { folderFilter = b.dataset.f; loadFilesView(); $("#fileFolders").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); }));
   loadFilesView();
@@ -1440,9 +1486,9 @@ function loadFilesView() {
   const shown = allFiles.filter((f) => (!folderFilter || f.folder.startsWith(folderFilter)) && (!q || f.title.toLowerCase().includes(q) || f.path.toLowerCase().includes(q)))
     .sort((a, b) => (b.updated || "").localeCompare(a.updated || ""));
   const list = shown.slice(0, 300);
-  $("#fileList").innerHTML = (list.length ? "" : `<div class="empty">没有匹配的文件。</div>`) +
+  $("#fileList").innerHTML = (list.length ? "" : `<div class="empty">${tr("没有匹配的文件。")}</div>`) +
     list.map((f) => `<button data-p="${esc(f.path)}" class="${f.path === currentFile ? "on" : ""}"><span class="t">${f.broken ? "⚠ " : ""}${esc(f.title)}</span><span class="p">${esc(f.path)}</span></button>`).join("") +
-    (shown.length > list.length ? `<div class="empty">还有 ${shown.length - list.length} 个，请用搜索缩小范围。</div>` : "");
+    (shown.length > list.length ? `<div class="empty">${tr("还有 {0} 个，请用搜索缩小范围。", shown.length - list.length)}</div>` : "");
   $("#fileList").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => openFile(b.dataset.p)));
 }
 
@@ -1454,7 +1500,7 @@ async function openFile(path) {
   if (r.error && !r.body) { note.innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
   const props = Object.entries(r.meta).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${propValue(v)}</td></tr>`).join("");
   note.innerHTML = `<div class="row" style="justify-content:space-between"><div class="path">${esc(r.path)}</div>
-      <a href="obsidian://open?path=${encodeURIComponent(r.absolute)}"><button class="primary">在 Obsidian 中打开</button></a></div>
+      <a href="obsidian://open?path=${encodeURIComponent(r.absolute)}"><button class="primary">${tr("在 Obsidian 中打开")}</button></a></div>
     <h2 style="margin:6px 0 0">${esc(r.meta.title || r.path)}</h2>
     ${r.error ? `<p class="bad">${esc(r.error)}</p>` : ""}
     ${props ? `<table class="props">${props}</table>` : ""}
@@ -1464,7 +1510,7 @@ async function openFile(path) {
 
 function propValue(v) {
   if (Array.isArray(v)) {
-    if (!v.length) return `<span class="chip">空</span>`;
+    if (!v.length) return `<span class="chip">${tr("空")}</span>`;
     if (v.every((x) => typeof x !== "object")) return v.map((x) => `<span class="chip">${esc(x)}</span>`).join("");
     return v.map((x) => `<div>${esc(typeof x === "object" ? Object.entries(x).map(([a, b]) => `${a}: ${b}`).join(" · ") : x)}</div>`).join("");
   }
@@ -1479,8 +1525,8 @@ function inline(s) {
     .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
     .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>")
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
-    .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, a, b) => `<a class="wiki" title="Obsidian 内部链接">${b || a}</a>`)
-    .replace(/\[\^(\d+)\]/g, '<sup class="fn" data-fn="$1" title="点开看证据">$1</sup>');
+    .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, a, b) => `<a class="wiki" title="${tr("Obsidian 内部链接")}">${b || a}</a>`)
+    .replace(/\[\^(\d+)\]/g, `<sup class="fn" data-fn="$1" title="${tr("点开看证据")}">$1</sup>`);
 }
 
 // 列表项开头的 [ ] / [x]：画像里勾上表示「不像我」
@@ -1504,7 +1550,7 @@ function renderMarkdown(text) {
     }
     if (/^<!--.*-->\s*$/.test(line)) {
       const m = line.match(/eia:(\w+):(start|end)/);
-      if (m) out.push(`<div class="marker">${m[2] === "start" ? "▼ 以下由 eia 生成，重新导入时会替换" : "▲ eia 生成的部分到此为止，下面是你自己的内容"}</div>`);
+      if (m) out.push(`<div class="marker">${m[2] === "start" ? tr("▼ 以下由 eia 生成，重新导入时会替换") : tr("▲ eia 生成的部分到此为止，下面是你自己的内容")}</div>`);
       i++; continue;
     }
     const heading = line.match(/^(#{1,4}) (.*)$/);
@@ -1544,12 +1590,12 @@ async function loadConvs() {
   if (r.error) { $("#convList").innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; $("#convPlatforms").innerHTML = ""; return; }
   allConvs = r.conversations;
   const platforms = [...new Set(allConvs.map((c) => c.platform))].sort();
-  $("#convPlatforms").innerHTML = [`<button data-p="" class="on">全部 ${allConvs.length}</button>`,
+  $("#convPlatforms").innerHTML = [`<button data-p="" class="on">${tr("全部")} ${allConvs.length}</button>`,
     ...platforms.map((p) => `<button data-p="${esc(p)}">${esc(AI_NAME[p] || p)} ${allConvs.filter((c) => c.platform === p).length}</button>`)].join("");
   $("#convPlatforms").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
     convPlatform = b.dataset.p; $("#convPlatforms").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); convView();
   }));
-  if (!allConvs.length) { $("#convList").innerHTML = `<div class="empty">这个 vault 里还没有对话。去“导入”标签页导入一份导出文件。</div>`; return; }
+  if (!allConvs.length) { $("#convList").innerHTML = `<div class="empty">${tr("这个 vault 里还没有对话。去“导入”标签页导入一份导出文件。")}</div>`; return; }
   convView();
 }
 
@@ -1557,16 +1603,16 @@ function convView() {
   const q = $("#convQ").value.trim().toLowerCase();
   const shown = allConvs.filter((c) => (!convPlatform || c.platform === convPlatform) && (!q || c.title.toLowerCase().includes(q)));
   const list = shown.slice(0, 300);
-  $("#convList").innerHTML = (list.length ? "" : `<div class="empty">没有匹配的对话。</div>`) +
-    list.map((c) => `<button data-p="${esc(c.path)}" class="${c.path === currentConv ? "on" : ""}"><span class="t">${esc(c.title)}</span><span class="p">${esc(AI_NAME[c.platform] || c.platform)} · ${esc(c.updated.slice(0, 10))}${c.messages ? ` · ${c.messages} 条` : ""}</span></button>`).join("") +
-    (shown.length > list.length ? `<div class="empty">还有 ${shown.length - list.length} 个，请用搜索缩小范围。</div>` : "");
+  $("#convList").innerHTML = (list.length ? "" : `<div class="empty">${tr("没有匹配的对话。")}</div>`) +
+    list.map((c) => `<button data-p="${esc(c.path)}" class="${c.path === currentConv ? "on" : ""}"><span class="t">${esc(c.title)}</span><span class="p">${esc(AI_NAME[c.platform] || c.platform)} · ${esc(c.updated.slice(0, 10))}${c.messages ? ` ${tr("· {0} 条", c.messages)}` : ""}</span></button>`).join("") +
+    (shown.length > list.length ? `<div class="empty">${tr("还有 {0} 个，请用搜索缩小范围。", shown.length - list.length)}</div>` : "");
   $("#convList").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => openConv(b.dataset.p)));
 }
 
 async function openConv(path) {
   currentConv = path;
   $("#convList").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.p === path));
-  $("#conv").innerHTML = `<div class="empty">加载中……</div>`;
+  $("#conv").innerHTML = `<div class="empty">${tr("加载中……")}</div>`;
   const r = await api("conversation", { path });
   if (r.error) { $("#conv").innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
   lastConv = r; drawConv(); $("#conv").scrollIntoView({ block: "start", behavior: "smooth" });
@@ -1578,18 +1624,18 @@ function drawConv() {
   const msgs = r.messages.filter((m) => !onlyMeView || m.role === "user");
   const mine = r.messages.filter((m) => m.role === "user").length;
   $("#conv").innerHTML = `<div class="chat-head"><div><h2 style="margin:0">${esc(r.title)}</h2>
-      <div class="path">${esc(ai)} · 我 ${mine} 条 · ${esc(ai)} ${r.messages.length - mine} 条 ${r.tags.map((t) => `<span class="chip">#${esc(t)}</span>`).join("")}</div></div>
-      <div class="row"><label class="check"><input type="checkbox" id="onlyMeView" ${onlyMeView ? "checked" : ""}> 只看我说的</label>
-      <a href="obsidian://open?path=${encodeURIComponent(r.absolute)}"><button>在 Obsidian 中打开</button></a></div></div>
-    <div class="bubbles">${msgs.map((m) => `<div class="bubble ${m.role}"><div class="who">${m.role === "user" ? "我" : esc(ai)} · ${esc(m.time || "时间未知")}</div>
-      ${m.thinking && !onlyMeView ? `<details><summary>思考过程</summary><div class="md">${renderMarkdown(m.thinking)}</div></details>` : ""}
-      ${messageBody(m)}</div>`).join("") || `<div class="empty">没有消息。</div>`}</div>
-    ${r.notes ? `<div class="notes-box"><div class="who">我的笔记（写在对话文件里，重新导入不会动）</div><div class="md">${renderMarkdown(r.notes)}</div></div>` : ""}`;
+      <div class="path">${esc(ai)} ${tr("· 我 {0} 条 · {1} {2} 条", mine, esc(ai), r.messages.length - mine)} ${r.tags.map((t) => `<span class="chip">#${esc(t)}</span>`).join("")}</div></div>
+      <div class="row"><label class="check"><input type="checkbox" id="onlyMeView" ${onlyMeView ? "checked" : ""}> ${tr("只看我说的")}</label>
+      <a href="obsidian://open?path=${encodeURIComponent(r.absolute)}"><button>${tr("在 Obsidian 中打开")}</button></a></div></div>
+    <div class="bubbles">${msgs.map((m) => `<div class="bubble ${m.role}"><div class="who">${m.role === "user" ? tr("我") : esc(ai)} · ${esc(m.time || tr("时间未知"))}</div>
+      ${m.thinking && !onlyMeView ? `<details><summary>${tr("思考过程")}</summary><div class="md">${renderMarkdown(m.thinking)}</div></details>` : ""}
+      ${messageBody(m)}</div>`).join("") || `<div class="empty">${tr("没有消息。")}</div>`}</div>
+    ${r.notes ? `<div class="notes-box"><div class="who">${tr("我的笔记（写在对话文件里，重新导入不会动）")}</div><div class="md">${renderMarkdown(r.notes)}</div></div>` : ""}`;
   $("#onlyMeView").addEventListener("change", (e) => { onlyMeView = e.target.checked; drawConv(); });
 }
 
 // 「我」的消息：不是我写的段（贴回的 AI 回答、代码、报错、附件）用浅色框和标签标出来
-const SOURCE_NAME = { ai: "贴回的 AI 回答", code: "代码", error: "报错", attachment: "附件" };
+const SOURCE_NAME = { ai: tr("贴回的 AI 回答"), code: tr("代码"), error: tr("报错"), attachment: tr("附件") };
 function messageBody(m) {
   if (!m.parts || m.parts.every((p) => p.source === "own")) return `<div class="md">${renderMarkdown(m.text)}</div>`;
   return m.parts.map((p) => p.source === "own"
@@ -1602,11 +1648,11 @@ $("#convQ").addEventListener("input", convView);
 async function fullSearch() {
   const q = $("#fullQ").value.trim();
   if (!q) { convView(); return; }
-  $("#convList").innerHTML = `<div class="empty">搜索中……</div>`;
+  $("#convList").innerHTML = `<div class="empty">${tr("搜索中……")}</div>`;
   const r = await api("search", { q, type: "chat" });
   if (r.error) { $("#convList").innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
   const mark = (s) => esc(s).replace(/【/g, "<b class=\"ok\">").replace(/】/g, "</b>");
-  $("#convList").innerHTML = `<div class="empty">找到 ${r.hits.length} 个对话（${r.seconds} 秒）${q.length < 3 ? "；少于 3 个字是逐条比对的" : ""}。清空搜索框回到列表。</div>` +
+  $("#convList").innerHTML = `<div class="empty">${tr("找到 {0} 个对话（{1} 秒）", r.hits.length, r.seconds)}${q.length < 3 ? tr("；少于 3 个字是逐条比对的") : ""}${tr("。清空搜索框回到列表。")}</div>` +
     r.hits.map((h) => `<button data-p="${esc(h.path)}"><span class="t">${esc(h.title)}</span><span class="p">${mark(h.snippet)}</span></button>`).join("");
   $("#convList").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => openConv(b.dataset.p)));
 }
@@ -1619,27 +1665,27 @@ function drawPicks(r) {
   const box = $("#picks");
   if (r.error) {
     // 后端的报错是给命令行看的；没有兴趣清单这种常见情况，换成新人看得懂的话
-    box.innerHTML = /兴趣/.test(r.error)
-      ? `<div class="empty">还没有兴趣清单，所以还挑不了。</div><p class="hint">到「管理 → 兴趣清单」写下几个你关心的话题，或者让 AI 从你的对话里帮你归纳。</p>`
+    box.innerHTML = r.no_interests
+      ? `<div class="empty">${tr("还没有兴趣清单，所以还挑不了。")}</div><p class="hint">${tr("到「管理 → 兴趣清单」写下几个你关心的话题，或者让 AI 从你的对话里帮你归纳。")}</p>`
       : `<div class="empty">${esc(r.error)}</div>`;
     return;
   }
-  if (!r.picks.length) { box.innerHTML = `<div class="empty">最近的新闻里，没有和你的兴趣足够相关的。</div>`; return; }
+  if (!r.picks.length) { box.innerHTML = `<div class="empty">${tr("最近的新闻里，没有和你的兴趣足够相关的。")}</div>`; return; }
   box.innerHTML = r.picks.map((p, i) => `<div class="pick" data-i="${i}">
       <div class="t"><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.title)}</a></div>
-      ${typeof p.score === "number" ? `<div class="score" title="和「${esc(p.interest)}」的相似度 ${p.score.toFixed(2)}，越接近 1 越相关"><div class="track"><div class="fill" style="width:${Math.max(0, Math.min(100, 100 * p.score)).toFixed(0)}%"></div></div><span>${p.score.toFixed(2)}</span></div>` : ""}
-      <div class="m">因为你关注 <b>${esc(p.interest)}</b> · ${esc(p.publisher)} · ${esc(p.published.slice(5, 10))}</div>
+      ${typeof p.score === "number" ? `<div class="score" title="${tr("和「{0}」的相似度 {1}，越接近 1 越相关", esc(p.interest), p.score.toFixed(2))}"><div class="track"><div class="fill" style="width:${Math.max(0, Math.min(100, 100 * p.score)).toFixed(0)}%"></div></div><span>${p.score.toFixed(2)}</span></div>` : ""}
+      <div class="m">${tr("因为你关注")} <b>${esc(p.interest)}</b> · ${esc(p.publisher)} · ${esc(p.published.slice(5, 10))}</div>
       <div class="rate">
-        <button data-v="yes" class="${p.relevant === true ? "on" : ""}">有用</button>
-        <button data-v="no" class="${p.relevant === false ? "on no" : ""}">没用</button>
-        ${p.direction ? `<button data-v="share">复制链接</button>` : ""}
+        <button data-v="yes" class="${p.relevant === true ? "on" : ""}">${tr("有用")}</button>
+        <button data-v="no" class="${p.relevant === false ? "on no" : ""}">${tr("没用")}</button>
+        ${p.direction ? `<button data-v="share">${tr("复制链接")}</button>` : ""}
         <span class="hint" style="margin:0" data-state></span>
       </div>
-      <details><summary>多说几句（可选）</summary><div class="row">
-        <select title="打几颗星"><option value="">星数</option>${[1, 2, 3, 4, 5].map((n) => `<option ${p.stars === n ? "selected" : ""}>${n}</option>`).join("")}</select>
-        <input type="text" placeholder="为什么，例如：只关心芯片，不关心手机" value="${esc(p.why || "")}">
-        <button data-v="save">保存</button></div></details></div>`).join("") +
-    `<p class="hint" style="margin-top:12px">从 ${r.candidates} 篇里挑出 ${r.picks.length} 篇${r.dropped_feedback ? `，按你的评价排除了 ${r.dropped_feedback} 篇` : ""}${r.dropped_exclude ? `，按「不要」排除了 ${r.dropped_exclude} 篇` : ""}。</p>`;
+      <details><summary>${tr("多说几句（可选）")}</summary><div class="row">
+        <select title="${tr("打几颗星")}"><option value="">${tr("星数")}</option>${[1, 2, 3, 4, 5].map((n) => `<option ${p.stars === n ? "selected" : ""}>${n}</option>`).join("")}</select>
+        <input type="text" placeholder="${tr("为什么，例如：只关心芯片，不关心手机")}" value="${esc(p.why || "")}">
+        <button data-v="save">${tr("保存")}</button></div></details></div>`).join("") +
+    `<p class="hint" style="margin-top:12px">${tr("从 {0} 篇里挑出 {1} 篇", r.candidates, r.picks.length)}${r.dropped_feedback ? `${tr("，按你的评价排除了 {0} 篇", r.dropped_feedback)}` : ""}${r.dropped_exclude ? `${tr("，按「不要」排除了 {0} 篇", r.dropped_exclude)}` : ""}${tr("。")}</p>`;
   box.querySelectorAll(".pick").forEach((row) => {
     const p = r.picks[row.dataset.i];
     let relevant = p.relevant;
@@ -1647,7 +1693,7 @@ function drawPicks(r) {
     const save = async () => {
       const stars = row.querySelector("select").value, why = row.querySelector("input").value.trim();
       const res = await api("digest_rate", { url: p.url, title: p.title, publisher: p.publisher, interest: p.interest, relevant, stars, why });
-      row.querySelector("[data-state]").innerHTML = res.error ? `<span class="bad">${esc(res.error)}</span>` : `<span class="ok">记下了</span>`;
+      row.querySelector("[data-state]").innerHTML = res.error ? `<span class="bad">${esc(res.error)}</span>` : `<span class="ok">${tr("记下了")}</span>`;
     };
     yes.addEventListener("click", () => { relevant = relevant === true ? null : true; yes.classList.toggle("on", relevant === true); no.classList.remove("on", "no"); save(); });
     no.addEventListener("click", () => { relevant = relevant === false ? null : false; no.classList.toggle("on", relevant === false); no.classList.toggle("no", relevant === false); yes.classList.remove("on"); save(); });
@@ -1674,10 +1720,10 @@ async function loadInterests() {
   savedTopics = new Set(dirs.flatMap((d) => d.topics.filter((t) => t.checked).map((t) => `${d.name} / ${t.name}`)));
   for (const d of dirs) if (d.topics.some((t) => t.checked && t.source === "画像")) d.checked = true;
   $("#inUse").innerHTML = r.in_use.length
-    ? `<p><b>现在用来挑新闻的：</b>${r.in_use.map((g) => `${esc(g.direction)}（${g.topics.map((t) => esc(t.name) + (t.source === "画像" ? "<small class=\"src\">画像</small>" : "")).join("、")}）`).join("；")}</p>`
-    : `<p class="hint">还没有兴趣。生成一次画像，画像里的兴趣就会自动拿来挑新闻。</p>`;
+    ? `<p><b>${tr("现在用来挑新闻的：")}</b>${r.in_use.map((g) => tr("{0}（{1}）", esc(tr(g.direction)), g.topics.map((t) => esc(t.name) + (t.source === "画像" ? `<small class="src">${tr("画像")}</small>` : "")).join(tr("、")))).join(tr("；"))}</p>`
+    : `<p class="hint">${tr("还没有兴趣。生成一次画像，画像里的兴趣就会自动拿来挑新闻。")}</p>`;
   $("#legacyNote").innerHTML = !r.layered && savedTopics.size
-    ? `<p class="hint">你现在的 ${savedTopics.size} 个兴趣是以前从对话里归纳的，放在「其他」下面，默认没选。保存新的清单之前，「为你挑的」还按它们挑。</p>` : "";
+    ? `<p class="hint">${tr("你现在的 {0} 个兴趣是以前从对话里归纳的，放在「其他」下面，默认没选。保存新的清单之前，「为你挑的」还按它们挑。", savedTopics.size)}</p>` : "";
   editing = null;
   drawBubbles();
 }
@@ -1685,14 +1731,14 @@ async function loadInterests() {
 function topicCount(d) { return d.topics.filter((t) => t.checked).length; }
 
 function drawBubbles() {
-  $("#dirBubbles").innerHTML = dirs.map((d, i) => `<button class="bubble ${d.checked ? "on" : ""}" data-i="${i}">${esc(d.name)}${topicCount(d) ? ` <small>${topicCount(d)}</small>` : ""}</button>`).join("");
+  $("#dirBubbles").innerHTML = dirs.map((d, i) => `<button class="bubble ${d.checked ? "on" : ""}" data-i="${i}">${esc(tr(d.name))}${topicCount(d) ? ` <small>${topicCount(d)}</small>` : ""}</button>`).join("");
   $("#dirBubbles").querySelectorAll(".bubble").forEach((b) => b.addEventListener("click", () => {
     const d = dirs[b.dataset.i]; d.checked = !d.checked; drawBubbles();
   }));
   $("#topicPanels").innerHTML = dirs.map((d, i) => d.checked ? `<div class="tpanel" data-i="${i}">
-      <h3>${esc(d.name)}</h3>
-      <div class="bubbles">${d.topics.map((t, j) => (t.news || t.checked) ? `<span class="tb"><button class="bubble sm ${t.checked ? "on" : ""}" data-j="${j}">${esc(t.name)}</button><button class="link" data-edit="${j}">改</button>${t.source ? `<small class="src">${esc(t.source)}</small>` : ""}</span>` : "").join("")}
-        <span class="tb"><input type="text" class="newTopic" placeholder="自己加一个话题"><button data-add="1">加</button></span></div>
+      <h3>${esc(tr(d.name))}</h3>
+      <div class="bubbles">${d.topics.map((t, j) => (t.news || t.checked) ? `<span class="tb"><button class="bubble sm ${t.checked ? "on" : ""}" data-j="${j}">${esc(t.name)}</button><button class="link" data-edit="${j}">${tr("改")}</button>${t.source ? `<small class="src">${esc(t.source)}</small>` : ""}</span>` : "").join("")}
+        <span class="tb"><input type="text" class="newTopic" placeholder="${tr("自己加一个话题")}"><button data-add="1">${tr("加")}</button></span></div>
       ${editing && editing[0] === i ? editor(d.topics[editing[1]]) : ""}
     </div>` : "").join("");
   $("#topicPanels").querySelectorAll(".tpanel").forEach((panel) => {
@@ -1714,9 +1760,9 @@ function drawBubbles() {
 
 function editor(t) {
   return `<div class="tedit">
-    <input type="text" data-k="description" value="${esc(t.description || "")}" placeholder="说明：这个话题的新闻会讲什么，带几个例子更准">
-    <input type="text" data-k="search" value="${esc(t.search || "")}" placeholder="搜索关键词：顿号分隔（空着就用名字搜）">
-    <input type="text" data-k="exclude" value="${esc(t.exclude || "")}" placeholder="不要：不想看的方向（可选）"></div>`;
+    <input type="text" data-k="description" value="${esc(t.description || "")}" placeholder="${tr("说明：这个话题的新闻会讲什么，带几个例子更准")}">
+    <input type="text" data-k="search" value="${esc(t.search || "")}" placeholder="${tr("搜索关键词：顿号分隔（空着就用名字搜）")}">
+    <input type="text" data-k="exclude" value="${esc(t.exclude || "")}" placeholder="${tr("不要：不想看的方向（可选）")}"></div>`;
 }
 
 // 画像来的兴趣不写进你的清单：点掉的记成「不用来挑新闻」，其余的自动在用
@@ -1742,36 +1788,36 @@ $("#addDir").addEventListener("click", () => {
 
 $("#previewInterests").addEventListener("click", () => {
   const chosen = chosenDirections();
-  const after = new Set([...chosen.flatMap((d) => d.topics.length ? d.topics.map((t) => `${d.name} / ${t.name}`) : [`${d.name}（只选方向）`]),
+  const after = new Set([...chosen.flatMap((d) => d.topics.length ? d.topics.map((t) => `${d.name} / ${t.name}`) : [`${d.name}${tr("（只选方向）")}`]),
     ...dirs.flatMap((d) => d.checked ? d.topics.filter((t) => t.checked && t.source === "画像").map((t) => `${d.name} / ${t.name}`) : [])]);
   const added = [...after].filter((x) => !savedTopics.has(x)), removed = [...savedTopics].filter((x) => !after.has(x));
   const profileOn = dirs.some((d) => d.checked && d.topics.some((t) => t.checked && t.source === "画像"));
-  if (!chosen.length && !profileOn) { $("#interestResult").innerHTML = `<div class="term"><span class="err">一个兴趣都没选</span></div>`; return; }
-  $("#interestResult").innerHTML = `<div class="answer"><b>要保存的改动</b>
-      <p>加上（${added.length}）：${added.map(esc).join("；") || "无"}</p>
-      <p>去掉（${removed.length}）：${removed.map(esc).join("；") || "无"}</p>
-      <button class="primary" id="confirmInterests">确认保存</button></div>`;
+  if (!chosen.length && !profileOn) { $("#interestResult").innerHTML = `<div class="term"><span class="err">${tr("一个兴趣都没选")}</span></div>`; return; }
+  $("#interestResult").innerHTML = `<div class="answer"><b>${tr("要保存的改动")}</b>
+      <p>${tr("加上（{0}）：", added.length)}${added.map(esc).join(tr("；")) || tr("无")}</p>
+      <p>${tr("去掉（{0}）：", removed.length)}${removed.map(esc).join(tr("；")) || tr("无")}</p>
+      <button class="primary" id="confirmInterests">${tr("确认保存")}</button></div>`;
   $("#confirmInterests").addEventListener("click", async () => {
     const r = await api("interests_layers_save", { directions: chosen, skip: skippedProfile() });
-    $("#interestResult").innerHTML = r.error ? `<div class="term"><span class="err">${esc(r.error)}</span></div>` : `<div class="answer">已保存 ${r.directions} 个方向、${r.topics} 个话题。旧配置已备份。</div>`;
+    $("#interestResult").innerHTML = r.error ? `<div class="term"><span class="err">${esc(r.error)}</span></div>` : `<div class="answer">${tr("已保存 {0} 个方向、{1} 个话题。旧配置已备份。", r.directions, r.topics)}</div>`;
     if (!r.error) { loadInterests(); run("digest_picks"); }
   });
 });
 
 $("#calibrateBtn").addEventListener("click", async () => {
   const out = $("#calibrateOut");
-  out.innerHTML = `<div class="empty">在打分……</div>`;
+  out.innerHTML = `<div class="empty">${tr("在打分……")}</div>`;
   const r = await api("digest_calibrate", { days: 7 });
   if (r.error) { out.innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
-  out.innerHTML = `<p class="hint">最近 7 天 ${r.items} 篇。每篇和你兴趣的最高分：一半在 ${r.median.toFixed(2)} 以下，九成在 ${r.p90.toFixed(2)} 以下。现在的门槛是 ${r.current.toFixed(2)}。</p>` +
-    r.bands.map((b, i) => `<div class="band"><div class="row"><b>${b.low.toFixed(2)}${b.high === null ? " 以上" : "–" + b.high.toFixed(2)}</b><span class="hint" style="margin:0">${b.count} 篇</span>
-        ${b.count ? `<button data-i="${i}">从这里开始</button>` : ""}</div>
+  out.innerHTML = `<p class="hint">${tr("最近 7 天 {0} 篇。每篇和你兴趣的最高分：一半在 {1} 以下，九成在 {2} 以下。现在的门槛是 {3}。", r.items, r.median.toFixed(2), r.p90.toFixed(2), r.current.toFixed(2))}</p>` +
+    r.bands.map((b, i) => `<div class="band"><div class="row"><b>${b.low.toFixed(2)}${b.high === null ? tr(" 以上") : "–" + b.high.toFixed(2)}</b><span class="hint" style="margin:0">${b.count} ${tr("篇")}</span>
+        ${b.count ? `<button data-i="${i}">${tr("从这里开始")}</button>` : ""}</div>
         ${b.samples.map((p) => `<div class="m">${p.score.toFixed(2)} · <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.title)}</a> · ${esc(p.interest)}</div>`).join("")}</div>`).join("") +
     `<div id="calibrateResult"></div>`;
   out.querySelectorAll(".band button").forEach((b) => b.addEventListener("click", async () => {
     const low = r.bands[b.dataset.i].low;
     const res = await api("digest_set_min", { value: low });
-    $("#calibrateResult").innerHTML = res.error ? `<div class="term"><span class="err">${esc(res.error)}</span></div>` : `<div class="answer">门槛改成了 ${low.toFixed(2)}，下次挑新闻起生效。</div>`;
+    $("#calibrateResult").innerHTML = res.error ? `<div class="term"><span class="err">${esc(res.error)}</span></div>` : `<div class="answer">${tr("门槛改成了 {0}，下次挑新闻起生效。", low.toFixed(2))}</div>`;
   }));
 });
 
@@ -1782,11 +1828,11 @@ function statusLine(ok, text) { return `<div class="status-line"><b class="${ok 
 
 function drawStatus(check, envNames) {
   const l = check.llm, h = check.headlines;
-  $("#cfgStatus").innerHTML = `<h2>现在的状态</h2>` +
-    (l.ok ? statusLine(!l.text_key_missing, l.text_key_missing ? "AI 服务已配置，但 key 还没设置" : "AI 服务已配置") : statusLine(false, "AI 服务：" + esc(l.error))) +
-    (l.ok ? statusLine(l.has_embed, l.has_embed ? "向量模型已配置" : "没有配置向量模型（新闻雷达默认需要）") : "") +
-    (h.ok ? statusLine(true, "新闻雷达已配置") : statusLine(false, "新闻雷达：" + esc(h.error))) +
-    `<p class="hint">这个 vault 的 .env 里已有的 key：${envNames.length ? envNames.map((n) => `<span class="chip">${esc(n)}</span>`).join("") : "无"}（只显示名字）</p>`;
+  $("#cfgStatus").innerHTML = `<h2>${tr("现在的状态")}</h2>` +
+    (l.ok ? statusLine(!l.text_key_missing, l.text_key_missing ? tr("AI 服务已配置，但 key 还没设置") : tr("AI 服务已配置")) : statusLine(false, tr("AI 服务：") + esc(l.error))) +
+    (l.ok ? statusLine(l.has_embed, l.has_embed ? tr("向量模型已配置") : tr("没有配置向量模型（新闻雷达默认需要）")) : "") +
+    (h.ok ? statusLine(true, tr("新闻雷达已配置")) : statusLine(false, tr("新闻雷达：") + esc(h.error))) +
+    `<p class="hint">${tr("这个 vault 的 .env 里已有的 key：")}${envNames.length ? envNames.map((n) => `<span class="chip">${esc(n)}</span>`).join("") : tr("无")}${tr("（只显示名字）")}</p>`;
 }
 
 async function loadSettings() {
@@ -1795,7 +1841,7 @@ async function loadSettings() {
   cfg = r;
   drawStatus(r.check, r.env_names);
   $("#cfgText").value = r.text; $("#cfgPath").textContent = r.path;
-  $("#presetChips").innerHTML = `<span class="hint">服务商：</span>` + r.presets.map((p, i) => `<button data-i="${i}">${esc(p.name)}</button>`).join("");
+  $("#presetChips").innerHTML = `<span class="hint">${tr("服务商：")}</span>` + r.presets.map((p, i) => `<button data-i="${i}">${esc(p.name)}</button>`).join("");
   $("#presetChips").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
     const p = r.presets[b.dataset.i];
     $("#llmProvider").value = p.provider; $("#llmModel").value = p.model; $("#llmBase").value = p.api_base; $("#llmKeyEnv").value = p.api_key_env;
@@ -1812,7 +1858,7 @@ async function loadSettings() {
   $("#embModel").value = e ? e.model || "" : "bge-m3"; $("#embBase").value = e ? e.api_base || "" : "http://127.0.0.1:11434/v1";
   $("#hlOn").checked = !!r.headlines;
   $("#hlMin").value = h.min_sources || 3; $("#hlWindow").value = h.window_hours || 36; $("#hlSim").value = h.similarity ?? "";
-  const current = r.current_feeds.map((f) => ({ ...f, group: "正在用", note: "", on: true }));
+  const current = r.current_feeds.map((f) => ({ ...f, group: tr("正在用"), note: "", on: true }));
   const extra = [];
   for (const g of r.catalog) for (const s of g.sources) if (!current.some((c) => c.key === s.key)) extra.push({ ...s, group: g.name, note: g.note, on: false });
   feeds = [...current, ...extra];
@@ -1821,17 +1867,17 @@ async function loadSettings() {
   drawFeeds(); syncForms(); keyState(); loadOllama();
 }
 
-const KIND = { rss: "RSS", hackernews: "Hacker News", google_news: "Google 搜索", hotlist: "热榜" };
+const KIND = { rss: "RSS", hackernews: "Hacker News", google_news: tr("Google 搜索"), hotlist: tr("热榜") };
 function drawFeeds() {
   let group = null, html = "";
   feeds.forEach((f, i) => {
     if (f.group !== group) {
       group = f.group;
       const n = feeds.filter((x) => x.group === group).length;
-      html += `<div class="fgroup">${esc(group)} <span class="hint">${n} 个${f.note ? " · " + esc(f.note) : ""}</span></div>`;
+      html += `<div class="fgroup">${esc(tr(group))} <span class="hint">${n} ${tr("个")}${f.note ? " · " + esc(f.note) : ""}</span></div>`;
     }
     html += `<div class="feed"><input type="checkbox" data-i="${i}" ${f.on ? "checked" : ""}>
-    <b>${esc(f.name)} <span class="chip">${esc(KIND[f.kind] || "?")}</span></b><span class="u">${f.error ? `<span class="bad">${esc(f.error)}</span>` : esc(f.detail)}</span>${f.group === "正在用" ? `<button data-del="${i}">删除</button>` : "<span></span>"}</div>`;
+    <b>${esc(f.name)} <span class="chip">${esc(KIND[f.kind] || "?")}</span></b><span class="u">${f.error ? `<span class="bad">${esc(f.error)}</span>` : esc(f.detail)}</span>${f.group === tr("正在用") ? `<button data-del="${i}">${tr("删除")}</button>` : "<span></span>"}</div>`;
   });
   $("#feedList").innerHTML = html;
   $("#feedList").querySelectorAll("input").forEach((c) => c.addEventListener("change", () => (feeds[c.dataset.i].on = c.checked)));
@@ -1846,16 +1892,16 @@ function syncForms() {
 
 function keyState() {
   const name = $("#llmKeyEnv").value.trim();
-  $("#keyState").innerHTML = !name ? "这个服务不需要 key" : cfg && cfg.env_names.includes(name) ? `<span class="ok">${esc(name)} 已设置</span>` : `<span class="warn">${esc(name)} 还没设置</span>`;
+  $("#keyState").innerHTML = !name ? tr("这个服务不需要 key") : cfg && cfg.env_names.includes(name) ? `<span class="ok">${esc(name)} ${tr("已设置")}</span>` : `<span class="warn">${esc(name)} ${tr("还没设置")}</span>`;
 }
 
 async function loadOllama() {
   const r = await api("ollama_models");
   $("#ollamaModels").innerHTML = r.models.map((m) => `<option value="${esc(m.name.replace(/:latest$/, ""))}">`).join("");
   const emb = r.models.filter((m) => m.embedding).map((m) => m.name);
-  $("#ollamaState").innerHTML = !r.running ? `<span class="warn">Ollama 没有开着（或没装）。打开 Ollama 后点“重新读取”。</span>`
-    : emb.length ? `<span class="ok">Ollama 在运行</span>，可用的向量模型：${emb.map((n) => `<span class="chip">${esc(n)}</span>`).join("")}`
-    : `<span class="warn">Ollama 在运行，但没有向量模型。在终端运行 ollama pull bge-m3</span>`;
+  $("#ollamaState").innerHTML = !r.running ? `<span class="warn">${tr("Ollama 没有开着（或没装）。打开 Ollama 后点“重新读取”。")}</span>`
+    : emb.length ? `<span class="ok">${tr("Ollama 在运行")}</span>${tr("，可用的向量模型：")}${emb.map((n) => `<span class="chip">${esc(n)}</span>`).join("")}`
+    : `<span class="warn">${tr("Ollama 在运行，但没有向量模型。在终端运行 ollama pull bge-m3")}</span>`;
 }
 
 function formPayload() {
@@ -1871,12 +1917,12 @@ function formPayload() {
 
 function saved(box, r) {
   if (r.error) { box.innerHTML = `<div class="term"><span class="err">${esc(r.error)}</span></div>`; return false; }
-  box.innerHTML = `<div class="answer">已保存。旧文件备份在 ${esc(r.backup)}</div>`;
+  box.innerHTML = `<div class="answer">${tr("已保存。旧文件备份在")} ${esc(r.backup)}</div>`;
   return true;
 }
 
 async function saveForm() {
-  if ($("#llmOn").checked && !$("#llmModel").value.trim()) { $("#saveResult").innerHTML = `<div class="term"><span class="err">请填写模型名</span></div>`; return false; }
+  if ($("#llmOn").checked && !$("#llmModel").value.trim()) { $("#saveResult").innerHTML = `<div class="term"><span class="err">${tr("请填写模型名")}</span></div>`; return false; }
   const r = await api("config_save_form", formPayload());
   const ok = saved($("#saveResult"), r);
   if (ok) { await loadSettings(); refreshHome(); }
@@ -1892,32 +1938,32 @@ document.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("clic
 }));
 $("#saveKey").addEventListener("click", async () => {
   const name = $("#llmKeyEnv").value.trim(), value = $("#llmKey").value.trim();
-  if (!name) { $("#keyState").innerHTML = `<span class="warn">先填“key 放在哪个变量”</span>`; return; }
+  if (!name) { $("#keyState").innerHTML = `<span class="warn">${tr("先填“key 放在哪个变量”")}</span>`; return; }
   const r = await api("env_set_key", { name, value });
   $("#llmKey").value = "";
   if (r.error) { $("#keyState").innerHTML = `<span class="bad">${esc(r.error)}</span>`; return; }
   cfg.env_names = r.env_names; keyState();
-  $("#keyState").innerHTML += r.gitignored ? "（.env 已被 .gitignore 排除，不会进 Git）" : `<span class="bad">注意：.gitignore 里没有 .env</span>`;
+  $("#keyState").innerHTML += r.gitignored ? tr("（.env 已被 .gitignore 排除，不会进 Git）") : `<span class="bad">${tr("注意：.gitignore 里没有 .env")}</span>`;
   loadSettings();
 });
 function syncNewType() {
   const rss = $("#newType").value === "rss";
   $("#newPub").style.display = rss ? "" : "none";
-  $("#newUrl").placeholder = rss ? "RSS 地址 https://..." : "搜索关键词，例如 Malaysia car insurance";
+  $("#newUrl").placeholder = rss ? tr("RSS 地址 https://...") : tr("搜索关键词，例如 Malaysia car insurance");
 }
 $("#newType").addEventListener("change", syncNewType);
 $("#addFeed").addEventListener("click", () => {
   const rss = $("#newType").value === "rss", publisher = $("#newPub").value.trim(), value = $("#newUrl").value.trim();
   let f;
   if (rss) {
-    if (!publisher || !/^https?:\/\//.test(value)) { alert("请填写媒体名和 http(s) 开头的 RSS 地址"); return; }
+    if (!publisher || !/^https?:\/\//.test(value)) { alert(tr("请填写媒体名和 http(s) 开头的 RSS 地址")); return; }
     f = { src: { publisher, url: value }, name: publisher, kind: "rss", detail: value };
   } else {
-    if (!value) { alert("请填写要搜的关键词"); return; }
+    if (!value) { alert(tr("请填写要搜的关键词")); return; }
     const src = { type: "google_news", query: value, lang: /[㐀-鿿]/.test(value) ? $("#isLang").value : "en", country: $("#isCountry").value.trim().toUpperCase() || "US" };
-    f = { src, name: "Google News：" + value, kind: "google_news", detail: value };
+    f = { src, name: "Google News" + tr("：") + value, kind: "google_news", detail: value };
   }
-  feeds.unshift({ ...f, key: JSON.stringify(f.src), group: "正在用", note: "", error: "", on: true });
+  feeds.unshift({ ...f, key: JSON.stringify(f.src), group: tr("正在用"), note: "", error: "", on: true });
   $("#newPub").value = ""; $("#newUrl").value = ""; $("#hlOn").checked = true; syncForms(); drawFeeds();
 });
 $("#saveRaw").addEventListener("click", async () => {
@@ -1933,8 +1979,8 @@ $("#llmKeyEnv").addEventListener("input", keyState);
 function syncThinking() { $("#thinkWrap").style.display = $("#impPlatform").value === "claude" ? "" : "none"; }
 
 const CONFIRM = {
-  db_rebuild: "确定重建数据库吗？抓到的报道、向量和画像观察都会清掉，下次运行时重新抓、重新分析。",
-  profile_run: "确定把第 1 步列出的内容发给文本模型吗？",
+  db_rebuild: tr("确定重建数据库吗？抓到的报道、向量和画像观察都会清掉，下次运行时重新抓、重新分析。"),
+  profile_run: tr("确定把第 1 步列出的内容发给文本模型吗？"),
 };
 document.querySelectorAll("[data-run]").forEach((b) => b.addEventListener("click", () => {
   if (CONFIRM[b.dataset.run] && !confirm(CONFIRM[b.dataset.run])) return;
@@ -1955,30 +2001,30 @@ async function loadDashboard() {
   const none = (s) => `<div class="empty">${s}</div>`;
   const w = r.week;
   const tiles = [
-    [w.seen, "看到的大事"], [w.opened, "点开"], [Math.round(w.read_seconds / 60), "读了（分钟）"],
-    [w.clips, "剪藏"], [w.asked, "问了 AI"], [`${w.useful}/${w.rated}`, "评价有用"],
+    [w.seen, tr("看到的大事")], [w.opened, tr("点开")], [Math.round(w.read_seconds / 60), tr("读了（分钟）")],
+    [w.clips, tr("剪藏")], [w.asked, tr("问了 AI")], [`${w.useful}/${w.rated}`, tr("评价有用")],
   ].map(([n, k]) => `<div><b>${esc(String(n))}</b><span>${k}</span></div>`).join("");
 
   const max = Math.max(2, ...r.weights.map((x) => x.value));
   const weights = r.weights.map((x) => {
     const pct = x.hidden ? 0 : (x.value / max) * 100;
     const ch = dashChange(x.change);
-    const tip = x.hidden ? `${x.direction}：不看这类`
-      : `${x.direction}：权重 ${x.value.toFixed(2)}，7 天${ch || "没变"}，这 4 周主动动作 ${r.active[x.direction] || 0} 次`;
+    const tip = x.hidden ? `${x.direction}${tr("：不看这类")}`
+      : `${x.direction}${tr("：权重 {0}，7 天", x.value.toFixed(2))}${ch || tr("没变")}${tr("，这 4 周主动动作 {0} 次", r.active[x.direction] || 0)}`;
     const bar = pct ? `<rect class="dz-bar" x="0" y="6" width="${pct.toFixed(2)}" height="10" rx="2"></rect>` : "";
-    return `<div class="dash-row"><span>${esc(x.direction)}</span>
+    return `<div class="dash-row"><span>${esc(tr(x.direction))}</span>
       <svg viewBox="0 0 100 22" preserveAspectRatio="none"><title>${esc(tip)}</title>
       <rect class="dz-track" x="0" y="6" width="100" height="10" rx="2"></rect>${bar}</svg>
-      <span class="num">${x.hidden ? "不看" : x.value.toFixed(2) + ch}</span></div>`;
-  }).join("") + (r.untouched ? `<p class="hint">其余 ${r.untouched} 个方向还没动过。</p>` : "");
+      <span class="num">${x.hidden ? tr("不看") : x.value.toFixed(2) + ch}</span></div>`;
+  }).join("") + (r.untouched ? `<p class="hint">${tr("其余 {0} 个方向还没动过。", r.untouched)}</p>` : "");
 
   const trends = r.trends.map((t) => {
     const top = Math.max(...t.weeks, 1), n = t.weeks.length;
     const pts = t.weeks.map((v, i) => [((i + 0.5) / n) * 100, 20 - (v / top) * 17]);
     const line = pts.map((p) => p.map((v) => v.toFixed(2)).join(",")).join(" ");
     const last = pts[pts.length - 1];
-    const hits = t.weeks.map((v, i) => `<rect class="dz-hit" x="${(i / n) * 100}" y="0" width="${100 / n}" height="22"><title>${esc(r.weeks[i])} 那周：${v} 次</title></rect>`).join("");
-    return `<div class="dash-row trend"><span>${esc(t.direction)}</span>
+    const hits = t.weeks.map((v, i) => `<rect class="dz-hit" x="${(i / n) * 100}" y="0" width="${100 / n}" height="22"><title>${esc(r.weeks[i])} ${tr("那周：{0} 次", v)}</title></rect>`).join("");
+    return `<div class="dash-row trend"><span>${esc(tr(t.direction))}</span>
       <svg viewBox="0 0 100 22" preserveAspectRatio="none"><polygon class="dz-area" points="${pts[0][0]},20 ${line} ${last[0]},20"></polygon>
       <polyline class="dz-line" points="${line}" vector-effect="non-scaling-stroke"></polyline>${hits}</svg>
       <span class="lbl">${esc(t.label)}</span></div>`;
@@ -1990,49 +2036,49 @@ async function loadDashboard() {
     const good = u ? `<rect class="dz-bar" x="0" y="6" width="${u.toFixed(2)}" height="10" rx="2"></rect>` : "";
     const bad = b ? `<rect class="dz-bar dz-off" x="${(u ? u + 0.6 : 0).toFixed(2)}" y="6" width="${b.toFixed(2)}" height="10" rx="2"></rect>` : "";
     return `<div class="dash-row"><span>${esc(x.interest)}</span>
-      <svg viewBox="0 0 100 22" preserveAspectRatio="none"><title>${esc(x.interest)}：有用 ${x.useful}，没用 ${x.useless}</title>${good}${bad}</svg>
+      <svg viewBox="0 0 100 22" preserveAspectRatio="none"><title>${esc(x.interest)}${tr("：有用 {0}，没用", x.useful)} ${x.useless}</title>${good}${bad}</svg>
       <span class="num">${Math.round(x.rate * 100)}%</span></div>`;
   }).join("");
-  const now = r.min_score != null ? `（现在 ${r.min_score.toFixed(2)}）` : "";
-  const threshold = r.rated_total < 30 ? `共 ${r.rated_total} 条评价，满 30 条以后给建议门槛${now}。`
-    : r.suggested == null ? `共 ${r.rated_total} 条评价，这次算不出建议门槛${now}。`
-    : `共 ${r.rated_total} 条评价，建议门槛 ${r.suggested.toFixed(2)}${now}。`;
+  const now = r.min_score != null ? `${tr("（现在 {0}）", r.min_score.toFixed(2))}` : "";
+  const threshold = r.rated_total < 30 ? `${tr("共 {0} 条评价，满 30 条以后给建议门槛{1}。", r.rated_total, now)}`
+    : r.suggested == null ? `${tr("共 {0} 条评价，这次算不出建议门槛{1}。", r.rated_total, now)}`
+    : `${tr("共 {0} 条评价，建议门槛 {1}{2}。", r.rated_total, r.suggested.toFixed(2), now)}`;
 
   const daily = r.daily.map((d) => `<li>${esc(d.day.slice(5))} ` + d.items.map((i) => {
-    const notes = [i.direction, i.reason === "推荐" ? "" : i.reason, i.opened ? "点开了" : "没点开"].filter(Boolean);
-    return `${esc(i.title)}<span class="hint" style="margin:0">（${notes.map(esc).join(" · ")}）</span>`;
-  }).join("、") + "</li>").join("");
-  const quote = (names) => names.map((n) => `「${esc(n)}」`).join("、");
+    const notes = [i.direction, i.reason === "推荐" ? "" : i.reason, i.opened ? tr("点开了") : tr("没点开")].filter(Boolean);
+    return `${esc(i.title)}<span class="hint" style="margin:0">${tr("（{0}）", notes.map(esc).join(" · "))}</span>`;
+  }).join(tr("、")) + "</li>").join("");
+  const quote = (names) => names.map((n) => tr("「{0}」", esc(n))).join(tr("、"));
   const changes = r.changes.map((c) => {
-    const what = c.first ? `第一次保存，${c.added.length} 个话题`
-      : [c.added.length ? "加了" + quote(c.added) : "", c.removed.length ? "去掉了" + quote(c.removed) : ""].filter(Boolean).join("，");
-    return `<li>${esc(c.saved)} ${esc(c.source)}：${what}</li>`;
+    const what = c.first ? `${tr("第一次保存，{0} 个话题", c.added.length)}`
+      : [c.added.length ? tr("加了") + quote(c.added) : "", c.removed.length ? tr("去掉了") + quote(c.removed) : ""].filter(Boolean).join(tr("，"));
+    return `<li>${esc(c.saved)} ${esc(tr(c.source))}${tr("：")}${what}</li>`;
   }).join("");
 
   box.innerHTML = `<div class="dash-tiles">${tiles}</div>
-    <h4>兴趣分布</h4>${weights || none("还没有兴趣方向。")}
-    <h4>最近 12 周</h4>${r.trends.length ? `<div class="axis"><span>${esc(r.weeks[0])}</span><span>现在</span></div>${trends}<p class="hint">每周的主动动作：点开、多看、有用、复制、剪藏、问了 AI。每行按自己最多的那周缩放，鼠标放上去看次数。</p>` : none("最近 12 周还没有主动动作。")}
-    <h4>评价</h4>${r.rated.length ? `<div class="legend"><span><i style="background:var(--accent)"></i>有用</span><span><i style="background:var(--faint)"></i>没用</span></div>${rated}<p class="hint">${threshold}</p>` : none("还没有评价。")}
-    <h4>每天挑的（最近 7 天）</h4>${daily ? `<ul>${daily}</ul>` : none("还没有每天挑的。")}
-    <h4>兴趣清单的变化</h4>${changes ? `<ul>${changes}</ul>` : none("还没有保存过兴趣清单。")}
-    <h4>说的和看的对不上</h4>${r.gaps.length ? `<ul>${r.gaps.map((g) => `<li>${esc(g)}</li>`).join("")}</ul>` : none("还没有发现对不上的地方。")}
-    <p class="hint">更新于 ${esc(r.updated)}</p>`;
+    <h4>${tr("兴趣分布")}</h4>${weights || none(tr("还没有兴趣方向。"))}
+    <h4>${tr("最近 12 周")}</h4>${r.trends.length ? `<div class="axis"><span>${esc(r.weeks[0])}</span><span>${tr("现在")}</span></div>${trends}<p class="hint">${tr("每周的主动动作：点开、多看、有用、复制、剪藏、问了 AI。每行按自己最多的那周缩放，鼠标放上去看次数。")}</p>` : none(tr("最近 12 周还没有主动动作。"))}
+    <h4>${tr("评价")}</h4>${r.rated.length ? `<div class="legend"><span><i style="background:var(--accent)"></i>${tr("有用")}</span><span><i style="background:var(--faint)"></i>${tr("没用")}</span></div>${rated}<p class="hint">${threshold}</p>` : none(tr("还没有评价。"))}
+    <h4>${tr("每天挑的（最近 7 天）")}</h4>${daily ? `<ul>${daily}</ul>` : none(tr("还没有每天挑的。"))}
+    <h4>${tr("兴趣清单的变化")}</h4>${changes ? `<ul>${changes}</ul>` : none(tr("还没有保存过兴趣清单。"))}
+    <h4>${tr("说的和看的对不上")}</h4>${r.gaps.length ? `<ul>${r.gaps.map((g) => `<li>${esc(g)}</li>`).join("")}</ul>` : none(tr("还没有发现对不上的地方。"))}
+    <p class="hint">${tr("更新于")} ${esc(r.updated)}</p>`;
 }
 document.addEventListener("click", async (e) => {
   if (e.target.id !== "dashWrite") return;
   const r = await api("dashboard_write");
-  e.target.textContent = r.error ? "没写成：" + r.error : r.skipped ? "跳过：" + r.skipped : `已${r.created ? "新建" : "更新"} ${r.path}`;
+  e.target.textContent = r.error ? tr("没写成：") + r.error : r.skipped ? tr("跳过：") + r.skipped : `${tr("已")}${r.created ? tr("新建") : tr("更新")} ${r.path}`;
 });
 
 // ---------- 开始使用（docs/specs/onboarding.md 第 4 节） ----------
-const SETUP_STEPS = ["知识库放在哪", "时区", "用哪个 AI", "向量模型", "关心哪里的新闻", "每天自动跑", "导入对话"];
+const SETUP_STEPS = [tr("知识库放在哪"), tr("时区"), tr("用哪个 AI"), tr("向量模型"), tr("关心哪里的新闻"), tr("每天自动跑"), tr("导入对话")];
 let setupState = null, setupStep = 0, setupAi = "", pullTimer = 0, setupStarted = false;
 
 function setupShell(body, actions) {
   const dots = SETUP_STEPS.map((name, i) => `<span class="${i < setupStep ? "done" : i === setupStep ? "now" : ""}" title="${esc(name)}">${i < setupStep ? "✓" : i + 1}</span>`).join("");
   $("#setupBox").innerHTML = `<div class="setup-dots">${dots}</div>
     <h3>${setupStep + 1}. ${esc(SETUP_STEPS[setupStep])}</h3>${body}
-    <div class="row setup-actions">${actions}${setupStep > 0 ? `<button class="link" id="setupBack">上一步</button>` : ""}</div>
+    <div class="row setup-actions">${actions}${setupStep > 0 ? `<button class="link" id="setupBack">${tr("上一步")}</button>` : ""}</div>
     <div id="setupOut"></div>`;
   const back = $("#setupBack");
   if (back) back.addEventListener("click", () => goSetup(setupStep - 1));
@@ -2059,10 +2105,10 @@ async function startSetup() {
 
 function setupVault() {
   const current = $("#vault").value.trim() || setupState.default_vault;
-  setupShell(`<p class="hint">所有东西都放在这个文件夹里，是一堆普通的 Markdown 文件，Obsidian、记事本都能打开。已经有知识库就选它。</p>
+  setupShell(`<p class="hint">${tr("所有东西都放在这个文件夹里，是一堆普通的 Markdown 文件，Obsidian、记事本都能打开。已经有知识库就选它。")}</p>
     <div class="row"><input type="text" id="setupPath" value="${esc(current)}" spellcheck="false" style="flex:1 1 320px"></div>
-    <div class="row"><button class="link" id="setupBrowse">换一个文件夹</button></div><div id="setupFolders"></div>`,
-    `<button class="primary" id="setupOk">用这个文件夹</button>`);
+    <div class="row"><button class="link" id="setupBrowse">${tr("换一个文件夹")}</button></div><div id="setupFolders"></div>`,
+    `<button class="primary" id="setupOk">${tr("用这个文件夹")}</button>`);
   $("#setupBrowse").addEventListener("click", () => browseFolders($("#setupPath").value));
   $("#setupOk").addEventListener("click", async () => {
     const r = await setupCall("setup_vault", { path: $("#setupPath").value });
@@ -2076,9 +2122,9 @@ async function browseFolders(path) {
   const r = await api("setup_folders", { path });
   if (r.error) return;
   $("#setupFolders").innerHTML = `<div class="folders"><div class="hint" style="margin:0">${esc(r.path)}</div>
-    ${r.parent ? `<button data-dir="${esc(r.parent)}">⬆ 上一层</button>` : ""}
-    <button data-use="${esc(r.path)}" class="primary">就用这里</button>
-    ${r.folders.map((f) => `<button data-dir="${esc(f.path)}">📁 ${esc(f.name)}${f.vault ? " <span class=\"chip\">知识库</span>" : ""}</button>`).join("")}</div>`;
+    ${r.parent ? `<button data-dir="${esc(r.parent)}">${tr("⬆ 上一层")}</button>` : ""}
+    <button data-use="${esc(r.path)}" class="primary">${tr("就用这里")}</button>
+    ${r.folders.map((f) => `<button data-dir="${esc(f.path)}">📁 ${esc(f.name)}${f.vault ? ` <span class="chip">${tr("知识库")}</span>` : ""}</button>`).join("")}</div>`;
   $("#setupFolders").querySelectorAll("[data-dir]").forEach((b) => b.addEventListener("click", () => browseFolders(b.dataset.dir)));
   $("#setupFolders").querySelectorAll("[data-use]").forEach((b) => b.addEventListener("click", () => {
     const sep = b.dataset.use.includes("\\") ? "\\" : "/";
@@ -2090,28 +2136,28 @@ async function browseFolders(path) {
 
 function setupTimezone() {
   const now = setupState.vault.timezone || setupState.timezone;
-  setupShell(`<p class="hint">文件名里的日期、每天几点跑都按它算。我们猜你在 <b>${esc(setupState.timezone)}</b>。</p>
+  setupShell(`<p class="hint">${tr("文件名里的日期、每天几点跑都按它算。我们猜你在")} <b>${esc(setupState.timezone)}</b>${tr("。")}</p>
     <div class="row"><select id="setupTz">${setupState.timezones.map((z) => `<option ${z === now ? "selected" : ""}>${esc(z)}</option>`).join("")}</select></div>`,
-    `<button class="primary" id="setupOk">下一步</button>`);
+    `<button class="primary" id="setupOk">${tr("下一步")}</button>`);
   $("#setupOk").addEventListener("click", async () => {
     if (await setupCall("setup_timezone", { timezone: $("#setupTz").value })) goSetup(2);
   });
 }
 
 function setupAI() {
-  const cards = [...setupState.presets, { id: "none", name: "先不用", note: "导入、搜索、新闻雷达都能用；画像要 AI" }];
-  setupShell(`<p class="hint">写画像、给兴趣起名要用 AI。key 只存在你知识库里的 <code>.env</code> 文件，不会显示出来。</p>
+  const cards = [...setupState.presets, { id: "none", name: tr("先不用"), note: tr("导入、搜索、新闻雷达都能用；画像要 AI") }];
+  setupShell(`<p class="hint">${tr("写画像、给兴趣起名要用 AI。key 只存在你知识库里的")} <code>.env</code> ${tr("文件，不会显示出来。")}</p>
     <div class="cards">${cards.map((c) => `<button class="card ${c.id === setupAi ? "on" : ""}" data-ai="${esc(c.id)}"><b>${esc(c.name)}</b><span>${esc(c.note || "")}</span></button>`).join("")}</div>
-    <div id="setupAiForm"></div>`, `<button class="primary" id="setupOk" disabled>保存并试一下</button><button class="link" id="setupSkip">先跳过</button>`);
+    <div id="setupAiForm"></div>`, `<button class="primary" id="setupOk" disabled>${tr("保存并试一下")}</button><button class="link" id="setupSkip">${tr("先跳过")}</button>`);
   $("#setupSkip").addEventListener("click", () => goSetup(3));
   document.querySelectorAll("[data-ai]").forEach((b) => b.addEventListener("click", () => { setupAi = b.dataset.ai; setupAI(); }));
   const preset = cards.find((c) => c.id === setupAi);
   if (!preset) return;
   $("#setupOk").disabled = false;
   if (preset.id !== "none") {
-    $("#setupAiForm").innerHTML = `${preset.model ? "" : `<div class="row"><input type="text" id="setupModel" placeholder="模型名（去服务商的文档里查）" style="flex:1 1 260px"></div>`}
-      ${preset.api_key_env ? `<div class="row"><input type="password" id="setupKey" autocomplete="off" placeholder="粘贴 key（${esc(preset.api_key_env)}）" style="flex:1 1 320px">
-      ${preset.key_url ? `<a href="${esc(preset.key_url)}" target="_blank" rel="noopener">去哪拿 key →</a>` : ""}</div>` : ""}`;
+    $("#setupAiForm").innerHTML = `${preset.model ? "" : `<div class="row"><input type="text" id="setupModel" placeholder="${tr("模型名（去服务商的文档里查）")}" style="flex:1 1 260px"></div>`}
+      ${preset.api_key_env ? `<div class="row"><input type="password" id="setupKey" autocomplete="off" placeholder="${tr("粘贴 key（{0}）", esc(preset.api_key_env))}" style="flex:1 1 320px">
+      ${preset.key_url ? `<a href="${esc(preset.key_url)}" target="_blank" rel="noopener">${tr("去哪拿 key →")}</a>` : ""}</div>` : ""}`;
   }
   $("#setupOk").addEventListener("click", async () => {
     const model = $("#setupModel"), key = $("#setupKey");
@@ -2119,17 +2165,17 @@ function setupAI() {
     if (!r) return;
     if (key) key.value = "";
     if (!r.llm) return goSetup(3);
-    setupSay("已保存，正在发一个很短的请求试一下……");
+    setupSay(tr("已保存，正在发一个很短的请求试一下……"));
     const t = await api("llm_test");
     const ok = !t.error && t.exit_code === 0;
-    setupSay(ok ? "通了 ✓" : (t.error || t.stderr || t.stdout || "没通"), ok);
+    setupSay(ok ? tr("通了 ✓") : (t.error || t.stderr || t.stdout || tr("没通")), ok);
     if (ok) setTimeout(() => goSetup(3), 800);
   });
 }
 
 async function setupEmbed() {
-  setupShell(`<p class="hint">向量模型让新闻按意思归组、按兴趣打分。推荐用本机 Ollama 的 bge-m3：不花钱、数据不出电脑。</p><div id="setupOllama"><div class="empty">正在检查本机 Ollama……</div></div>`,
-    `<button class="link" id="setupSkip">先不用，按用词归组</button>`);
+  setupShell(`<p class="hint">${tr("向量模型让新闻按意思归组、按兴趣打分。推荐用本机 Ollama 的 bge-m3：不花钱、数据不出电脑。")}</p><div id="setupOllama"><div class="empty">${tr("正在检查本机 Ollama……")}</div></div>`,
+    `<button class="link" id="setupSkip">${tr("先不用，按用词归组")}</button>`);
   $("#setupSkip").addEventListener("click", async () => { if (await setupCall("setup_embed", { use: false })) goSetup(4); });
   const st = await api("setup_state");
   const drawOllama = async () => {
@@ -2137,22 +2183,22 @@ async function setupEmbed() {
     if (o.error) return;
     const box = $("#setupOllama");
     if (!box) return;
-    if (!st.vault.llm) { box.innerHTML = `<p>向量模型挂在 AI 服务下面，上一步没选 AI 服务就先不用。不想花钱，可以回上一步选「本机 Ollama」。</p>`; clearInterval(pullTimer); return; }
+    if (!st.vault.llm) { box.innerHTML = `<p>${tr("向量模型挂在 AI 服务下面，上一步没选 AI 服务就先不用。不想花钱，可以回上一步选「本机 Ollama」。")}</p>`; clearInterval(pullTimer); return; }
     if (o.has_embed) {
       clearInterval(pullTimer);
-      box.innerHTML = `<p>✓ 本机 Ollama 里已经有 ${esc(o.model)}。</p><div class="row"><button class="primary" id="setupUse">用它</button></div>`;
+      box.innerHTML = `<p>${tr("✓ 本机 Ollama 里已经有 {0}。", esc(o.model))}</p><div class="row"><button class="primary" id="setupUse">${tr("用它")}</button></div>`;
       $("#setupUse").addEventListener("click", async () => { if (await setupCall("setup_embed", { use: true })) goSetup(4); });
     } else if (o.pull.state === "running") {
       const pct = o.pull.total ? Math.round((o.pull.completed / o.pull.total) * 100) : 0;
-      box.innerHTML = `<p>正在下载 ${esc(o.model)}：${esc(o.pull.message)} ${pct}%</p><div class="progress"><i style="width:${pct}%"></i></div>`;
+      box.innerHTML = `<p>${tr("正在下载 {0}：{1} {2}%", esc(o.model), esc(o.pull.message), pct)}</p><div class="progress"><i style="width:${pct}%"></i></div>`;
     } else if (o.running) {
-      box.innerHTML = `<p>本机 Ollama 在运行，但还没有 ${esc(o.model)}。${o.pull.state === "failed" ? `<br><span class="err">${esc(o.pull.message)}</span>` : ""}</p>
-        <div class="row"><button class="primary" id="setupPull">下载（${esc(o.size)}）</button></div>`;
+      box.innerHTML = `<p>${tr("本机 Ollama 在运行，但还没有 {0}。", esc(o.model))}${o.pull.state === "failed" ? `<br><span class="err">${esc(o.pull.message)}</span>` : ""}</p>
+        <div class="row"><button class="primary" id="setupPull">${tr("下载（{0}）", esc(o.size))}</button></div>`;
       $("#setupPull").addEventListener("click", async () => { await api("setup_pull"); clearInterval(pullTimer); pullTimer = setInterval(drawOllama, 1500); drawOllama(); });
     } else {
       clearInterval(pullTimer);
-      box.innerHTML = `<p>没找到本机 Ollama。可以先去 <a href="https://ollama.com/download" target="_blank" rel="noopener">ollama.com</a> 装一个，装好打开后点「再检查一次」；也可以先不用。</p>
-        <div class="row"><button id="setupRecheck">再检查一次</button></div>`;
+      box.innerHTML = `<p>${tr("没找到本机 Ollama。可以先去")} <a href="https://ollama.com/download" target="_blank" rel="noopener">ollama.com</a> ${tr("装一个，装好打开后点「再检查一次」；也可以先不用。")}</p>
+        <div class="row"><button id="setupRecheck">${tr("再检查一次")}</button></div>`;
       $("#setupRecheck").addEventListener("click", drawOllama);
     }
   };
@@ -2165,11 +2211,11 @@ async function setupNews() {
   let region = r.region;
   const draw = (keys) => {
     const on = new Set(keys);
-    setupShell(`<p class="hint">多家媒体都在报的事才算「大事」。地区决定按兴趣搜新闻时搜哪里的，也会勾上那里的本地新闻源。</p>
+    setupShell(`<p class="hint">${tr("多家媒体都在报的事才算「大事」。地区决定按兴趣搜新闻时搜哪里的，也会勾上那里的本地新闻源。")}</p>
       <div class="row"><select id="setupRegion">${r.regions.map((x) => `<option value="${esc(x.code)}" ${x.code === region ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>
       ${r.groups.map((g) => `<details ${g.sources.some((s) => on.has(s.key)) ? "open" : ""}><summary>${esc(g.name)} <span class="hint" style="margin:0">${g.sources.filter((s) => on.has(s.key)).length}/${g.sources.length}</span></summary>
         ${g.note ? `<p class="hint">${esc(g.note)}</p>` : ""}<div class="checks">${g.sources.map((s) => `<label><input type="checkbox" value="${esc(s.key)}" ${on.has(s.key) ? "checked" : ""}> ${esc(s.label)}</label>`).join("")}</div></details>`).join("")}`,
-      `<button class="primary" id="setupOk">保存</button><button class="link" id="setupSkip">先跳过</button>`);
+      `<button class="primary" id="setupOk">${tr("保存")}</button><button class="link" id="setupSkip">${tr("先跳过")}</button>`);
     $("#setupRegion").addEventListener("change", (e) => { region = e.target.value; draw(r.defaults[region] || []); });
     $("#setupSkip").addEventListener("click", () => goSetup(5));
     $("#setupOk").addEventListener("click", async () => {
@@ -2182,42 +2228,41 @@ async function setupNews() {
 
 function setupSchedule() {
   const win = setupState.platform === "win32";
-  setupShell(win ? `<p class="hint">每天早上 8:00 在后台抓一次新闻、按兴趣挑一遍、更新看板，不弹窗口。错过的时间开机后补跑。</p>`
-    : `<p class="hint">这个系统还不能自动登记。点「看看怎么设」，把显示的那一行加进 crontab 就行。</p>`,
-    `<button class="primary" id="setupOk">${win ? "每天 8:00 自动跑" : "看看怎么设"}</button><button class="link" id="setupSkip">先不用</button>`);
+  setupShell(win ? `<p class="hint">${tr("每天早上 8:00 在后台抓一次新闻、按兴趣挑一遍、更新看板，不弹窗口。错过的时间开机后补跑。")}</p>`
+    : `<p class="hint">${tr("这个系统还不能自动登记。点「看看怎么设」，把显示的那一行加进 crontab 就行。")}</p>`,
+    `<button class="primary" id="setupOk">${win ? tr("每天 8:00 自动跑") : tr("看看怎么设")}</button><button class="link" id="setupSkip">${tr("先不用")}</button>`);
   $("#setupSkip").addEventListener("click", () => goSetup(6));
   $("#setupOk").addEventListener("click", async () => {
     const r = await setupCall("setup_schedule");
     if (!r) return;
     if (!r.supported) { setupSay(r.hint); return; }
     const ok = r.exit_code === 0;
-    setupSay((r.stdout || "").trim() || (ok ? "登记好了" : r.stderr), ok);
+    setupSay((r.stdout || "").trim() || (ok ? tr("登记好了") : r.stderr), ok);
     if (ok) setTimeout(() => goSetup(6), 800);
   });
 }
 
 async function setupImport() {
   const r = await api("exports");
-  setupShell(`<p class="hint">把 ChatGPT、Claude、Gemini 的导出包（zip，不用解压）<b>拖到下面的框里</b>，会自动认出是哪家。
-    还没有导出包：ChatGPT 在「设置 → 数据控制 → 导出数据」，Claude 在「设置 → 隐私 → 导出数据」，收到邮件后下载；Gemini 用浏览器插件导出。</p>
-    <div class="drop" id="setupDrop">把导出包拖到这里，或者 <label class="link"><input type="file" id="setupFile" accept=".zip" hidden>选择文件</label></div>
-    ${(r.files || []).length ? `<p class="hint">「下载」文件夹里最近的 zip：</p><div class="row">${r.files.map((f) => `<button data-zip="${esc(f.path)}">${esc(f.name)} <span class="chip">${f.mb} MB</span></button>`).join("")}</div>` : ""}`,
-    `<button class="primary" id="setupOk">完成</button>`);
+  setupShell(`<p class="hint">${tr("把 ChatGPT、Claude、Gemini 的导出包（zip，不用解压）")}<b>${tr("拖到下面的框里")}</b>${tr("，会自动认出是哪家。\n    还没有导出包：ChatGPT 在「设置 → 数据控制 → 导出数据」，Claude 在「设置 → 隐私 → 导出数据」，收到邮件后下载；Gemini 用浏览器插件导出。")}</p>
+    <div class="drop" id="setupDrop">${tr("把导出包拖到这里，或者")} <label class="link"><input type="file" id="setupFile" accept=".zip" hidden>${tr("选择文件")}</label></div>
+    ${(r.files || []).length ? `<p class="hint">${tr("「下载」文件夹里最近的 zip：")}</p><div class="row">${r.files.map((f) => `<button data-zip="${esc(f.path)}">${esc(f.name)} <span class="chip">${f.mb} MB</span></button>`).join("")}</div>` : ""}`,
+    `<button class="primary" id="setupOk">${tr("完成")}</button>`);
   const show = (res) => {
     if (res.error) return setupSay(res.error, false);
     const ok = res.exit_code === 0;
-    setupSay(`${res.platform}：${(res.stdout || "").trim().split("\n").slice(-3).join("\n")}${res.stderr ? "\n" + res.stderr : ""}`, ok);
+    setupSay(`${res.platform}${tr("：")}${(res.stdout || "").trim().split("\n").slice(-3).join("\n")}${res.stderr ? "\n" + res.stderr : ""}`, ok);
   };
-  document.querySelectorAll("[data-zip]").forEach((b) => b.addEventListener("click", async () => { setupSay("正在导入……"); show(await api("setup_import", { path: b.dataset.zip })); }));
+  document.querySelectorAll("[data-zip]").forEach((b) => b.addEventListener("click", async () => { setupSay(tr("正在导入……")); show(await api("setup_import", { path: b.dataset.zip })); }));
   const upload = async (file) => {
     if (!file) return;
-    setupSay(`正在导入 ${file.name}（${(file.size / 1e6).toFixed(1)} MB）……`);
+    setupSay(`${tr("正在导入 {0}（{1} MB）……", file.name, (file.size / 1e6).toFixed(1))}`);
     if (window.EIA_DEMO) return setupSay(window.EIA_DEMO.readonly, false);
     const url = `/upload?name=${encodeURIComponent(file.name)}&vault=${encodeURIComponent($("#vault").value.trim())}`;
     try {
-      const res = await fetch(url, { method: "POST", headers: { "X-Playground-Token": TOKEN }, body: file });
+      const res = await fetch(url, { method: "POST", headers: { "X-Playground-Token": TOKEN, "X-Eia-Lang": LANG }, body: file });
       show(await res.json());
-    } catch (err) { setupSay(`上传失败：${err}`, false); }
+    } catch (err) { setupSay(`${tr("上传失败：")}${err}`, false); }
   };
   const drop = $("#setupDrop");
   drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
@@ -2229,12 +2274,12 @@ async function setupImport() {
 
 async function setupDone() {
   store("eia.setupDone", "1");
-  $("#setupBox").innerHTML = `<h3>配好了 ✓</h3><p>正在抓第一批新闻，大约一分钟……</p><div id="setupOut"></div>`;
+  $("#setupBox").innerHTML = `<h3>${tr("配好了 ✓")}</h3><p>${tr("正在抓第一批新闻，大约一分钟……")}</p><div id="setupOut"></div>`;
   const st = await api("setup_state");
   if (st.vault && st.vault.headlines) await api("headlines_run", {});
-  $("#setupBox").innerHTML = `<h3>配好了 ✓</h3><p>也可以用 <a href="https://obsidian.md" target="_blank" rel="noopener">Obsidian</a> 打开这个文件夹：<code>${esc($("#vault").value)}</code></p>
-    <p class="hint">接下来可以：到「我」生成你的画像；到「管理」里改任何一步的设置；装浏览器插件每天自动同步对话。</p>
-    <div class="row"><button class="primary" id="setupHome">去看今天的新闻</button></div>`;
+  $("#setupBox").innerHTML = `<h3>${tr("配好了 ✓")}</h3><p>${tr("也可以用")} <a href="https://obsidian.md" target="_blank" rel="noopener">Obsidian</a> ${tr("打开这个文件夹：")}<code>${esc($("#vault").value)}</code></p>
+    <p class="hint">${tr("接下来可以：到「我」生成你的画像；到「管理」里改任何一步的设置；装浏览器插件每天自动同步对话。")}</p>
+    <div class="row"><button class="primary" id="setupHome">${tr("去看今天的新闻")}</button></div>`;
   $("#setupHome").addEventListener("click", () => refreshHome());
 }
 
@@ -2278,22 +2323,22 @@ document.addEventListener("click", (e) => {
 });
 
 // 全局搜索：对话、画像、大事、笔记一起搜，按类型分组
-const TYPE_NAME = { chat: "对话", profile: "画像", headline: "大事", digest: "兴趣简报", clip: "剪藏", note: "笔记", topic: "专题" };
+const TYPE_NAME = { chat: tr("对话"), profile: tr("画像"), headline: tr("大事"), digest: tr("兴趣简报"), clip: tr("剪藏"), note: tr("笔记"), topic: tr("专题") };
 async function globalSearch(q) {
   q = q.trim();
   if (!q) return;
   $("#fq").value = q; $("#gq").value = q;
   showTab("find", "results");
   const box = $("#hits");
-  box.innerHTML = `<div class="empty">搜索中……</div>`;
+  box.innerHTML = `<div class="empty">${tr("搜索中……")}</div>`;
   const r = await api("search", { q });
   if (r.error) { box.innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
-  if (!r.hits.length) { box.innerHTML = `<div class="empty">没有找到「${esc(q)}」。换个说法，或者少打几个字试试。</div>`; return; }
+  if (!r.hits.length) { box.innerHTML = `<div class="empty">${tr("没有找到「{0}」。换个说法，或者少打几个字试试。", esc(q))}</div>`; return; }
   const mark = (x) => esc(x).replace(/【/g, "<b>").replace(/】/g, "</b>");
   const groups = {};
   for (const h of r.hits) (groups[h.type || "other"] ||= []).push(h);
-  box.innerHTML = `<p class="hint">找到 ${r.hits.length} 条${r.hits.length >= 100 ? "（最多显示 100 条）" : ""}</p>` +
-    Object.entries(groups).map(([type, hits]) => `<div class="hit-group"><div class="sec-head"><h3>${esc(TYPE_NAME[type] || "其他")}</h3><span>${hits.length} 条</span></div>` +
+  box.innerHTML = `<p class="hint">${tr("找到 {0} 条", r.hits.length)}${r.hits.length >= 100 ? tr("（最多显示 100 条）") : ""}</p>` +
+    Object.entries(groups).map(([type, hits]) => `<div class="hit-group"><div class="sec-head"><h3>${esc(TYPE_NAME[type] || tr("其他"))}</h3><span>${hits.length} ${tr("条")}</span></div>` +
       hits.map((h) => `<button data-p="${esc(h.path)}" data-type="${esc(type)}"><div class="t">${esc(h.title || h.path)}</div><div class="p">${mark(h.snippet)}</div></button>`).join("") + `</div>`).join("");
   box.querySelectorAll("button[data-p]").forEach((b) => b.addEventListener("click", () => openHit(b.dataset.p, b.dataset.type)));
 }
@@ -2306,6 +2351,8 @@ $("#gq").addEventListener("keydown", (e) => { if (e.key === "Enter") globalSearc
 $("#fq").addEventListener("keydown", (e) => { if (e.key === "Enter") globalSearch($("#fq").value); });
 $("#fqGo").addEventListener("click", () => globalSearch($("#fq").value));
 $("#useVault").addEventListener("click", useVault);
+$("#langBtn").textContent = LANG === "zh" ? "English" : "中文";
+$("#langBtn").addEventListener("click", switchLanguage);
 $("#vault").addEventListener("keydown", (e) => { if (e.key === "Enter") useVault(); });
 $("#q").addEventListener("keydown", (e) => { if (e.key === "Enter") run("chats_dump"); });
 $("#impPlatform").addEventListener("change", syncThinking);

@@ -5,6 +5,8 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+from eia.i18n import tr
+
 DB_PATH = Path(".eia") / "eia.db"
 SCHEMA_VERSION = 6
 
@@ -138,13 +140,19 @@ def ensure_schema(conn: sqlite3.Connection, *, writable: bool) -> None:
         version = int(row[0]) if row else 0
     if version > SCHEMA_VERSION:
         raise DatabaseError(
-            f"数据库是新版本 eia 建的（表结构版本 {version}，这个程序只认识到 {SCHEMA_VERSION}）。"
-            "请升级 eia；数据库没有被改动"
+            tr(
+                (
+                    "数据库是新版本 eia 建的（表结构版本 {version}，这个程序只认识到 {SCHEMA_VE"
+                    "RSION}）。请升级 eia；数据库没有被改动"
+                ),
+                version=version,
+                SCHEMA_VERSION=SCHEMA_VERSION,
+            )
         )
     if version == SCHEMA_VERSION:
         return
     if not writable:
-        raise DatabaseError("数据库需要升级，但现在是只读打开。去掉 --dry-run 运行一次即可")
+        raise DatabaseError(tr("数据库需要升级，但现在是只读打开。去掉 --dry-run 运行一次即可"))
     if version == 0:
         conn.executescript(SCHEMA_V1)
         conn.execute(
