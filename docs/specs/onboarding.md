@@ -1,6 +1,6 @@
 # Spec: 上手门槛（V2-18）
 
-Status: 草稿 2026-12-01，等作者批准（第 8 节）　版本：V2
+Status: 草稿 2026-12-01 第 2 版（作者：命令行一问一答太麻烦，改成打开网页在里面配置），等作者批准（第 8 节）　版本：V2
 目标（tasks/todo.md V2-18）：新用户 10 分钟内用起来。
 
 「用起来」的意思：从什么都没装，到 **在 Obsidian 里看到第一批大事，并且导入了一个 AI 对话导出包**。
@@ -35,51 +35,69 @@ README 第一屏只讲一件事，其他功能往下放。候选（第 8 节第 
 2. 「你的 AI 对话 + 你关注的新闻，存在你自己电脑上的一个 Markdown 文件夹里。」
 3. 「让 AI 读懂你：从你的聊天记录生成画像，每天按你的兴趣挑新闻。」
 
-第一屏下面紧接着「三步用起来」（安装 → `eia setup` → 打开 Obsidian），完整命令挪到后面的「所有命令」。
+第一屏下面紧接着「两步用起来」（复制一行装好 → 网页自己打开，跟着配置），命令行挪到后面的「所有命令」。
 
-## 3. 一条命令安装（B）
+## 3. 复制一行就装好（B）
 
-不再要求懂虚拟环境、不再每次激活。用 [uv](https://docs.astral.sh/uv/) 把 eia 装成一个全局命令（它自己管 Python 和隔离环境）：
+新用户只做一件事：打开 PowerShell（macOS / Linux 打开终端），粘贴一行，回车。
 
 ```powershell
 # Windows
-powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
-uv tool install "everything-in-ai[llm,news] @ https://github.com/CaoLongyang/everything-in-ai/archive/refs/heads/main.zip"
+powershell -c "irm https://raw.githubusercontent.com/CaoLongyang/everything-in-ai/main/install.ps1 | iex"
 ```
 
 ```bash
 # macOS / Linux
-curl -LsSf https://astral.sh/uv/install.sh | sh
-uv tool install "everything-in-ai[llm,news] @ https://github.com/CaoLongyang/everything-in-ai/archive/refs/heads/main.zip"
+curl -LsSf https://raw.githubusercontent.com/CaoLongyang/everything-in-ai/main/install.sh | sh
 ```
 
-- 从 GitHub 的压缩包装，**不用装 git**（`git+https://` 的写法要本机有 git）；不用另装 Python（uv 会自己下一个）；装完任何终端里直接打 `eia`。
-  升级：同一条命令加 `--reinstall`（`eia setup` 结束时会打印这条）。
-- **2026-12-01 实测**（Windows，本机已有 uv 的下载缓存）：这条命令约 21 秒装好，`eia --help` 正常、中文不乱码。
-  没有缓存时要多下载 Python 和依赖，估计 1–2 分钟；uv 自己的安装器会把 `eia` 所在的目录加进 PATH，要重开一次终端。
+这个脚本放在仓库根目录，做四件事，每件做之前打印一句在做什么：
+
+1. 没有 [uv](https://docs.astral.sh/uv/) 就装 uv（它自己管 Python 和隔离环境，用户不用装 Python、git，也不用懂虚拟环境）。
+2. `uv tool install "everything-in-ai[llm,news] @ https://github.com/CaoLongyang/everything-in-ai/archive/refs/heads/main.zip"`
+   （从压缩包装，不要 git）。
+3. Windows 在桌面和开始菜单放一个「eia」快捷方式；macOS 放一个双击能打开的 `eia.command`；Linux 打印命令。
+4. 打开网页（第 4 节）。
+
+以后要用就**双击桌面上的「eia」**，不用再开终端。
+
+- **2026-12-01 实测第 2 步**（Windows，本机已有 uv 的下载缓存）：约 21 秒装好，`eia --help` 正常、中文不乱码。
+  没有缓存时要多下载 Python 和依赖，估计 1–2 分钟。
+- 升级：网页「管理」里有「检查更新」按钮（跑同一条 `uv tool install ... --reinstall`）。
 - 原来的 clone + venv 方式留在「改代码」一节，给要改代码的人。
-- **先不发布到 PyPI**（第 8 节第 1 条）：发布是公开、删不干净的操作，要作者注册账号；uv 直接从 GitHub 装已经够用。
-- 要测的：Windows、macOS、Linux 上用这条命令从零装，`eia --help` 能用；CI 加一项「用 uv tool install 从本仓库装」。
+- **先不发布到 PyPI**（第 8 节第 1 条）：发布是公开、删不干净的操作，要作者注册账号；从 GitHub 装已经够用。
+- 要测的：三个系统从零跑这一行，快捷方式能打开网页；CI 加一项「用 uv tool install 从本仓库装」。
 
-## 4. `eia setup`：一问一答（C）
+## 4. 打开网页，在里面配置（C）
 
-装好后只要记住一条命令。一次问一个问题，都有默认值（直接回车），任何一步都能跳过，以后再跑 `eia setup` 能改。
+把现在的试用台（`scripts/playground.*`）做成正式功能：**`eia app`**（快捷方式就是它）。
 
-| 顺序 | 问什么 | 默认 | 做什么 |
+- 只监听 `127.0.0.1`，每个请求带页面里的随机令牌、检查 Host（试用台现在就是这样，产品边界允许）。
+- 代码从 `scripts/` 挪进 `src/eia/app/`，网页文件作为包里的数据一起装上；`scripts/playground.py` 改成直接调 `eia app`，开发时照常用。
+- 现有的「今天 · 我 · 找 · 管理」都保留，第一次打开时先走下面的「开始使用」。
+
+**开始使用**：一页一步，每页都有「先跳过」，配完以后在「管理」里都能改。
+
+| 步 | 页面上是什么 | 默认 | 做什么 |
 |---|---|---|---|
-| 1 | 知识库放在哪 | 「文档」文件夹下的 `eia-vault` | 没有就 `eia init`；已经是 vault 就只改配置 |
-| 2 | 时区 | 电脑的时区（显示出来让你确认） | 写 `timezone` |
-| 3 | 用哪个 AI 服务 | 列出：DeepSeek（便宜，推荐）/ Claude / 其他 OpenAI 兼容 / 本机 Ollama / **先不用** | 写 `llm` 段；问 key（输入时不显示），写进 vault 的 `.env`；写完马上 `eia llm test`，告诉你通了没有 |
-| 4 | 向量模型 | 检测本机 Ollama：有 bge-m3 → 直接用；有 Ollama 没模型 → 问要不要现在下载（约 1.2 GB）；没 Ollama → 给下载链接，这次先用 `lexical` | 写 `llm.embed` 和 `headlines.cluster` |
-| 5 | 关心哪里的新闻 | 按时区猜一个地区（如 Asia/Shanghai → 中国），列出来让你改 | 写 `headlines`：从 `catalog.yaml` 挑这个地区的源 + 国际源 + 科技源；`interest_search.country` 用这个地区 |
-| 6 | 每天自动跑 | Windows：问要不要登记每天 8:00；macOS / Linux：打印要加进 crontab 的那一行 | Windows 调 `eia schedule install` |
-| 7 | 导入对话 | 问有没有导出包；有就拖进来（粘贴路径），自动认是哪家 | 调对应的 `eia import`；没有就告诉你去哪申请 |
-| 最后 | — | — | 跑一次新闻雷达，告诉你「用 Obsidian 打开这个文件夹」，并列出下一步可以做的（画像、兴趣、插件） |
+| 1 | 知识库放在哪 | 「文档」文件夹下的 `eia-vault`，旁边一个「换一个文件夹」 | 没有就建（`eia init`）；已经是知识库就直接用 |
+| 2 | 时区 | 电脑的时区，下拉框能改 | 写 `timezone` |
+| 3 | 用哪个 AI | 几张卡片：DeepSeek（便宜，推荐）/ Claude / 其他 / 本机 Ollama / **先不用**；选了就出 key 输入框（密码框）和「怎么拿 key」的链接 | 写 `llm` 段，key 写进知识库的 `.env`；点「试一下」马上测通不通 |
+| 4 | 向量模型（让新闻归组、按兴趣打分） | 自动检测：有 bge-m3 → 打勾；有 Ollama 没模型 → 按钮「下载（约 1.2 GB）」带进度；没 Ollama → 下载链接 + 「先不用，按用词归组」 | 写 `llm.embed` 和 `headlines.cluster` |
+| 5 | 关心哪里的新闻 | 按时区猜一个地区，一排可以勾的源（来自 `catalog.yaml`：这个地区 + 国际 + 科技） | 写 `headlines`，`interest_search.country` 用这个地区 |
+| 6 | 每天自动跑 | Windows：开关「每天 8:00」；macOS / Linux：显示要加进 crontab 的一行和「复制」按钮 | Windows 调 `eia schedule install` |
+| 7 | 导入对话 | 把导出包**拖进页面**，自动认是哪家；旁边写每家去哪申请导出；还有「装浏览器插件，每天自动同步」 | 调对应的 `eia import` |
+| 完成 | 跑第一次新闻雷达，显示「今天」页；提示「也可以用 Obsidian 打开这个文件夹」 | — | — |
 
-- **改已有配置只用 `schema/configedit.py`**（保留注释、先备份），和其他命令一样。
-- key 只写进 `.env`，不回显、不写日志。
-- 测试：用 click 的 `input=` 喂答案，跑完每种选择（含全部跳过）后 `eia validate` 0 错误、`eia llm show` 解析正确；
-  已有的 vault 再跑一遍，用户自己写的注释和其他配置不丢。
+- **改已有配置只用 `schema/configedit.py`**（保留注释、先备份），和命令行一样；网页上做的每一步都对应一条命令，「技术细节」里能看到。
+- key 只写进 `.env`，页面上不回显、不写日志、不放进网页的本地存储。
+- 会把内容发给 AI 的按钮，旁边写清楚发什么；点了算同意（相当于命令行的 `--yes`），和现在试用台一样。
+- 拖进来的导出包先存到知识库外面的临时文件夹，导完删掉；不留在网页里。
+
+### 网上的演示（第 8 节第 7 条）
+
+想先看看是什么样再装的人：GitHub Pages 上放一个**只有虚构数据**的只读演示（同一个网页，假的对话、新闻、画像），
+点任何「配置」「导入」都提示「装好以后在你自己电脑上做」。不放任何真实数据；配置不了，因为网上的页面碰不到你电脑上的文件。
 
 ## 5. 插件上架 Chrome 应用商店（D）
 
@@ -98,7 +116,7 @@ uv tool install "everything-in-ai[llm,news] @ https://github.com/CaoLongyang/eve
 
 | 地方 | 现在 | 改成 | 这次做吗 |
 |---|---|---|---|
-| 新闻搜索地区 | 模板写死 `country: MY` | `eia setup` 问；模板里留空 = 按时区猜 | ✅ |
+| 新闻搜索地区 | 模板写死 `country: MY` | 网页「开始使用」第 5 步问；模板里留空 = 按时区猜 | ✅ |
 | 模板里的示例源 | 偏东南亚（CNA 等） | 国际 + 中文 + 科技三组，地区源由 setup 加 | ✅ |
 | 兴趣提示词的例子 | 「马来西亚本地……Malaysia public holidays」 | 换成不带地区的例子 | ✅ |
 | 画像偏学生 | 「学校、专业、年级」「学业与职业」 | 提示词改成「如果是学生……；在工作的写职业、行业」，章节名「学业与职业」不变 | ✅ |
@@ -112,21 +130,25 @@ uv tool install "everything-in-ai[llm,news] @ https://github.com/CaoLongyang/eve
 
 | 编号 | 内容 |
 |---|---|
-| F26-01 | `eia setup` 全部回车：建好 vault、时区是电脑的、不配 AI，`eia validate` 0 错误 |
-| F26-02 | 选 DeepSeek 并输入 key：`llm` 段写对、key 只在 `.env`、输出里没有 key；已有 vault 再跑，用户的注释和其他配置保留，有备份 |
-| F26-03 | 向量模型：有 bge-m3 / 有 Ollama 没模型 / 没 Ollama 三种情况各自写对（`embed` 或 `lexical`），不确认不下载 |
-| F26-04 | 地区：按时区猜对默认值；写进的源都在 `catalog.yaml` 里、`interest_search.country` 是选的地区 |
-| F26-05 | 定时：Windows 调登记（替换成假的 schtasks）；其他系统只打印 crontab 一行，不改任何东西 |
-| F26-06 | 导入：粘贴一个导出包路径，认出平台并导入；认不出时说清楚、不导入 |
-| F26-07 | 剪藏模板支持 +5:30、+5:45 时区；`schedule install` 在非 Windows 上打印 crontab 一行 |
-| F26-08 | 提示词里不再有作者所在地区的例子；画像提示词不假定是学生 |
-| F26-09 | 手动：一个没用过 eia 的人照新 README 从零装，10 分钟内在 Obsidian 里看到大事并导入一个对话包；记下用时和卡住的地方 |
+| F26-01 | `eia app` 只监听 `127.0.0.1`；没有令牌、Host 不对的请求被拒；网页文件随包安装（不依赖 `scripts/`） |
+| F26-02 | 开始使用全部跳过：建好知识库、时区是电脑的、不配 AI，`eia validate` 0 错误 |
+| F26-03 | 选 DeepSeek 填 key：`llm` 段写对、key 只在 `.env`、接口返回和日志里没有 key；已有知识库再配一次，用户的注释和其他配置保留，有备份 |
+| F26-04 | 向量模型：有 bge-m3 / 有 Ollama 没模型 / 没 Ollama 三种情况各自写对（`embed` 或 `lexical`），不点不下载 |
+| F26-05 | 地区：按时区猜对默认值；写进的源都在 `catalog.yaml` 里、`interest_search.country` 是选的地区 |
+| F26-06 | 定时：Windows 调登记（替换成假的 schtasks）；其他系统只给出 crontab 一行，不改任何东西 |
+| F26-07 | 导入：拖进一个导出包，认出平台并导入，临时文件删掉；认不出时说清楚、不导入 |
+| F26-08 | 安装脚本：没有 uv 时装 uv、装 eia、放快捷方式；每步先打印在做什么（用假的命令替换测） |
+| F26-09 | 剪藏模板支持 +5:30、+5:45 时区；提示词里不再有作者所在地区的例子；画像提示词不假定是学生 |
+| F26-10 | 手动：一个没用过 eia 的人从 README 第一屏开始，10 分钟内在网页里看到大事并导入一个对话包；记下用时和卡住的地方 |
 
 ## 8. 等作者定
 
-1. 怎么装？**推荐：先用 uv 从 GitHub 装，不发布到 PyPI。** 一条命令、不用 git、不用懂虚拟环境（已实测能装）；PyPI 要注册账号、发布了删不干净，等有人用了再说。
+1. 怎么装？**推荐：复制一行安装脚本（用 uv 从 GitHub 装），先不发布到 PyPI。** 不用 git、不用懂虚拟环境；PyPI 要注册账号、发布了删不干净，等有人用了再说。
 2. 一句话定位用哪句？**推荐第 1 句**：「把你和 ChatGPT、Claude、Gemini 聊过的所有东西，变成一个你自己的、能搜能读的知识库。」也可以自己写。
-3. `eia setup` 按第 4 节那七步问，可以吗？**推荐：可以。** 尤其第 4 步：发现有 Ollama 没模型时，问过你才下载 1.2 GB。
+3. 把试用台做成正式的 `eia app`，第一次打开走第 4 节那七步，可以吗？**推荐：可以。** 不再做命令行的一问一答；命令行照旧能用，给会用的人。
+   这会把 Backlog 里的「自有 UI」提前到这个版本，但只是把已有的试用台转正，不加新页面。
 4. 插件上架：**推荐：eia 准备好材料，你注册账号、提交审核。** 被拒就继续用开发者模式。要不要这次就做，还是等前面几项做完？
 5. 第 6 节「这次做吗」那一列，同意吗？**推荐：照表上的做。**
-6. 第 7 节 F26-09 要找一个真的新用户试装。**推荐：你找一个朋友或同学**（最好不写代码），我把要记的东西列成一张表给他。没人的话，我再用一台干净的虚拟机自己装一次，但这不算数。
+6. F26-10 要找一个真的新用户试装。**推荐：你找一个朋友或同学**（最好不写代码），我把要记的东西列成一张表给他。
+7. 要不要在 GitHub Pages 放一个只有虚构数据的网上演示？**推荐：先不放，等前面做完再说。** 能让人装之前先看到样子，但要多维护一份假数据；
+   而且是公开的网页，放之前你要看一遍。
