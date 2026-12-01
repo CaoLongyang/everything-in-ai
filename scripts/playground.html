@@ -113,6 +113,7 @@ label.check { display: inline-flex; gap: 6px; align-items: center; color: var(--
 .quiet-acts button.on { color: var(--ink); border-color: var(--ink); font-weight: 600; }
 .quiet-acts button.on::before { content: "✓ "; }
 .quiet-acts button.on.no { color: var(--bad); border-color: var(--bad); }
+.quiet-acts button:disabled { cursor: default; }
 .hl .tag { display: inline-block; font: 400 12px/1.6 var(--sans, inherit); padding: 0 6px; border-radius: 4px; background: var(--line2); color: var(--ink2); margin-right: 6px; vertical-align: middle; }
 .hl .tag.explore { background: var(--accent); color: var(--bg); }
 .hl-group { margin-top: 18px; }
@@ -415,7 +416,7 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
           <div class="pop" id="whyBlock" hidden role="dialog" aria-label="推荐是怎么算的">
             <div class="pop-head"><h3>推荐是怎么算的</h3><span>只在你的电脑上算</span><button class="x" id="whyClose" title="关闭（Esc）">×</button></div>
             <p class="formula">推荐分 = <b>方向权重</b> × <b>和你兴趣的相似度</b></p>
-            <p class="hint">权重高的方向排在上面。点开一条 +0.05，「多看这类」+0.15，「少看这类」−0.15，「不看这类」变成 0；很久不碰的方向每天往回落 2%。</p>
+            <p class="hint">权重高的方向排在上面。点开一条 +0.05，「多看这类」+0.15，「少看这类」−0.15（每条只算一次，可以改选），「不看这类」变成 0；很久不碰的方向每天往回落 2%。</p>
             <div id="whyBars"></div>
             <h4 class="why-h">最近改了权重的</h4>
             <div id="whyRecent"></div>
@@ -1056,7 +1057,7 @@ function hlItem(e, n) {
   const tags = (e.explore ? `<span class="tag explore">换换口味</span>` : "") + (hlData.classified ? `<span class="tag">${esc(e.direction)}</span>` : "");
   const link = (e.sources[0] || {}).url || "";
   const share = link ? `<button data-share="${esc(link)}" data-k="${esc(e.id)}" data-d="${esc(e.direction)}">复制链接</button>` : "";
-  const acts = hlData.classified ? `<div class="quiet-acts"><button data-ev="like" data-k="${esc(e.id)}" data-d="${esc(e.direction)}">多看这类</button><button data-ev="dislike" data-k="${esc(e.id)}" data-d="${esc(e.direction)}">少看这类</button>${share}</div>` : "";
+  const acts = hlData.classified ? `<div class="quiet-acts"><button data-ev="like" data-k="${esc(e.id)}" data-d="${esc(e.direction)}"${e.vote === "like" ? ' class="on" disabled' : ""}>多看这类</button><button data-ev="dislike" data-k="${esc(e.id)}" data-d="${esc(e.direction)}"${e.vote === "dislike" ? ' class="on no" disabled' : ""}>少看这类</button>${share}</div>` : "";
   return `<div class="hl"><div class="n">${String(n).padStart(2, "0")}</div><div><h4>${tags}${esc(e.title)}</h4>
       <div class="m"><b>${e.count} 家媒体</b>在报道 · ${esc(e.sources.slice(0, 3).map((x) => x.publisher).join("、"))}${e.sources.length > 3 ? " 等" : ""} · ${esc((e.created || "").slice(0, 10))}</div>${why}${acts}</div>
       <details data-k="${esc(e.id)}" data-d="${esc(e.direction)}"><summary>看看各家怎么报道</summary><ul>${e.sources.map((x) => `<li><b>${esc(x.publisher)}</b> · <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a></li>`).join("")}</ul></details></div>`;

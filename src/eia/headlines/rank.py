@@ -62,7 +62,8 @@ STEPS = {
     ASKED: 0.2,
 }
 ACTIONS = (OPEN, LIKE, DISLIKE, HIDE, RESTORE, READ, SKIP, SHARE)  # 能写进记录的
-ONCE = (READ, SKIP)  # 同一条只算一次
+ONCE = (READ, SKIP, SHARE)  # 同一条只算一次
+VOTES = (LIKE, DISLIKE)  # 同一条只算一票：再点同一个不算，改点另一个就换票
 ENGAGED = (OPEN, READ, LIKE, DISLIKE, SHARE)  # 做过这些的不算「划走」
 READ_MIN = 60  # 读了至少这么多秒才算「读了」
 READ_CAP = 600  # 离开再久也只算 10 分钟
@@ -129,6 +130,7 @@ class Ranked:
     weight: float = 0.0
     score: float = 0.0
     explore: bool = False
+    vote: str = ""  # 这条现在算的是多看还是少看，没点过为空
 
 
 @dataclass
@@ -275,6 +277,7 @@ def replay(
     last: dict[str, dt.datetime] = {}
     opened: set[tuple[str, dt.date]] = set()
     once: set[tuple[str, str]] = set()
+    votes: dict[tuple[str, str], str] = {}
     applied: list[tuple[Event, float]] = []
 
     def settle(direction: str, until: dt.datetime) -> None:
@@ -299,10 +302,11 @@ def replay(
             hidden.discard(direction)
             value[direction] = start[direction]
         else:
-            if not _counts(event, opened, once):
+            step = _step(event, opened, once, votes)
+            if not step:
                 applied.append((event, 0.0))
                 continue
-            value[direction] = min(MAX_WEIGHT, max(0.0, value[direction] + STEPS[event.action]))
+            value[direction] = min(MAX_WEIGHT, max(0.0, value[direction] + step))
         after = 0.0 if direction in hidden else value[direction]
         applied.append((event, round(after - before, 4)))
     for direction in value:
@@ -314,22 +318,48 @@ def replay(
     return weights, applied
 
 
-def _counts(event: Event, opened: set[tuple[str, dt.date]], once: set[tuple[str, str]]) -> bool:
-    """这条动作改不改权重：点开同一条一天一次；读了（够 60 秒）、划走同一条只算一次。"""
+def _step(
+    event: Event,
+    opened: set[tuple[str, dt.date]],
+    once: set[tuple[str, str]],
+    votes: dict[tuple[str, str], str],
+) -> float:
+    """这条动作给权重加多少。
+
+    点开同一条一天一次；读了（够 60 秒）、划走、复制链接同一条只算一次；
+    多看 / 少看同一条只算一票，重复点不算，改点另一个就把上一票换掉。
+    """
+    step = STEPS[event.action]
     if event.action == OPEN:
         day = (event.key, event.time.date())
         if day in opened:
-            return False
+            return 0.0
         opened.add(day)
-        return True
+        return step
     if event.action == READ and (event.seconds or 0) < READ_MIN:
-        return False
+        return 0.0
+    if event.action in VOTES:
+        mark = (event.key, event.direction)
+        before = votes.get(mark)
+        if before == event.action:
+            return 0.0
+        votes[mark] = event.action
+        return step - (STEPS[before] if before else 0.0)
     if event.action in ONCE:
         mark = (event.key, event.action)
         if mark in once:
-            return False
+            return 0.0
         once.add(mark)
-    return True
+    return step
+
+
+def votes_of(events: Sequence[Event]) -> dict[str, str]:
+    """每条现在算的那一票（多看或少看）。"""
+    votes: dict[str, str] = {}
+    for event in events:
+        if event.action in VOTES:
+            votes[event.key] = event.action
+    return votes
 
 
 def current_weights(
@@ -409,6 +439,9 @@ def rank(
         interests = []
     events = read_events(root)
     titles = {h.id: h.title for h in headlines}
+    votes = votes_of(events)
+    for headline in headlines:
+        headline.vote = votes.get(headline.id, "")
 
     def recent_of(applied: list[tuple[Event, float]]) -> list[tuple[Event, float, str]]:
         return [(e, d, e.title or titles.get(e.key, "")) for e, d in reversed(applied)][:RECENT]

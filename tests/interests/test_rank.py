@@ -134,10 +134,10 @@ def test_F22_03_steps(news: Path) -> None:
     assert weights["汽车"].value == pytest.approx(1.25, abs=1e-3)
     assert weights["宗教信仰"].value == pytest.approx(0.35, abs=1e-3)
 
-    many = [_ev(n / 1000, "like") for n in range(20)]
+    many = [_ev(n / 1000, "like", key=f"k{n}") for n in range(20)]
     weights, _ = rank.replay(many, dict(start), NOW + dt.timedelta(days=0.1))
     assert weights["汽车"].value == pytest.approx(2.0, abs=1e-2)  # 上限 2
-    down = [_ev(n / 1000, "dislike") for n in range(20)]
+    down = [_ev(n / 1000, "dislike", key=f"k{n}") for n in range(20)]
     weights, _ = rank.replay(down, dict(start), NOW + dt.timedelta(days=0.1))
     assert weights["汽车"].value == pytest.approx(0.0, abs=1e-2)  # 下限 0
 
@@ -149,6 +149,29 @@ def test_F22_03_steps(news: Path) -> None:
         [*hide, _ev(0.03, "restore")], dict(start), NOW + dt.timedelta(days=0.03)
     )
     assert not weights["汽车"].hidden and weights["汽车"].value == 1.0  # 恢复回起点
+
+
+def test_F22_03_one_vote_per_item(news: Path) -> None:
+    start = {**rank.starts([]), "汽车": 1.0}
+    events = [
+        _ev(0, "like"),
+        _ev(0.01, "like"),  # 同一条再点多看：不算
+        _ev(0.02, "dislike"),  # 改成少看：换掉上一票
+        _ev(0.03, "dislike"),
+        _ev(0.04, "share"),
+        _ev(0.05, "share"),  # 复制同一条的链接也只算一次
+    ]
+    weights, applied = rank.replay(events, dict(start), NOW + dt.timedelta(days=0.06))
+    assert [delta for _, delta in applied] == pytest.approx([0.15, 0, -0.3, 0, 0.15, 0], abs=1e-3)
+    assert weights["汽车"].value == pytest.approx(1.0, abs=1e-2)
+
+    key = rank.rank(news, now=NOW).groups[0].items[0].id
+    direction = rank.rank(news, now=NOW).groups[0].direction
+    for _ in range(3):
+        rank.record(news, key, direction, "like", now=NOW)
+    ranking = rank.rank(news, now=NOW)
+    item = next(h for g in ranking.groups for h in g.items if h.id == key)
+    assert item.vote == "like"  # 试用台据此把按钮标成已选
 
 
 def test_F22_03_hidden_direction_sinks(news: Path) -> None:
@@ -169,7 +192,7 @@ def test_F22_04_decay_and_clear(news: Path) -> None:
     assert weights["汽车"].value == pytest.approx(1.0 + 0.15 * 0.98**10, abs=1e-3)
 
     rank.record(news, "k1", "宗教信仰", "like", now=NOW)
-    rank.record(news, "k1", "宗教信仰", "like", now=NOW)
+    rank.record(news, "k2", "宗教信仰", "like", now=NOW)
     again = rank.rank(news, now=NOW)  # 从记录重新算，结果一样
     assert {w.direction: w.value for w in again.weights}["宗教信仰"] == pytest.approx(0.8)
     assert rank.rank(news, now=NOW).weights == again.weights
@@ -204,7 +227,8 @@ def test_F22_06_panel(news: Path) -> None:
     ranking = rank.rank(news, now=NOW)
     car = next(h for h in _by_title(ranking).values() if h.direction == "汽车")
     for n in range(12):
-        rank.record(news, car.id, "宗教信仰", "like", now=NOW - dt.timedelta(days=1, minutes=n))
+        key = car.id if n == 0 else f"k{n}"  # 同一条只算一票，换着点
+        rank.record(news, key, "宗教信仰", "like", now=NOW - dt.timedelta(days=1, minutes=n))
     ranking = rank.rank(news, now=NOW)
     weights = {w.direction: w for w in ranking.weights}
     assert weights["宗教信仰"].change > 0 and weights["汽车"].change == 0.0
