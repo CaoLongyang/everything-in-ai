@@ -143,6 +143,10 @@ label.check { display: inline-flex; gap: 6px; align-items: center; color: var(--
 .hl .brief { margin-top: 8px; font-size: 14.5px; line-height: 1.65; }
 .hl .brief p { margin: 2px 0; }
 .hl .brief b { color: var(--ink); }
+.hl .brief-more > summary { cursor: pointer; color: var(--muted); font-size: 12.5px; list-style: none; display: inline-block; margin-top: 2px; }
+.hl .brief-more > summary::-webkit-details-marker { display: none; }
+.hl .brief-more > summary::before { content: "▸ "; }
+.hl .brief-more[open] > summary { display: none; }
 .hl .brief.none { color: var(--muted); font-size: 13px; }
 .hl .brief.none button { margin-left: 8px; font-size: 12.5px; }
 .daily { margin-top: 6px; }
@@ -1187,7 +1191,9 @@ function hlBrief(e) {
   const b = e.brief || {};
   if (!b.what) return `<div class="brief none">${tr("还没有摘要")}<button data-brief="${esc(e.id)}">${tr("现在写")}</button></div>`;
   const line = (k, label) => (b[k] ? `<p><b>${label}</b>${tr("：")}${esc(b[k])}</p>` : "");
-  return `<div class="brief">${line("new", tr("这次新的"))}${line("what", tr("发生了什么"))}${line("why", tr("为什么重要"))}${line("you", tr("和你有什么关系"))}</div>`;
+  // 「为什么重要」「和你有什么关系」默认收起，点「展开」才看（2026-12-02 作者定，ADR 0013 第 11 条）
+  const more = line("why", tr("为什么重要")) + line("you", tr("和你有什么关系"));
+  return `<div class="brief">${line("new", tr("这次新的"))}${line("what", tr("发生了什么"))}${more ? `<details class="brief-more"><summary>${tr("展开")}</summary>${more}</details>` : ""}</div>`;
 }
 function hlItem(e, n, full = false) {
   const why = hlData.classified && e.interest
