@@ -1045,7 +1045,9 @@ try { localStorage.setItem("eia.setupDone", "1"); } catch {}
 
 def build_one(out_dir: Path, c: Content, other: str) -> Path:
     with tempfile.TemporaryDirectory(prefix="eia-demo-") as folder:
-        root = Path(folder) / "vault"
+        # GitHub 的 Windows 机器上临时文件夹是 8.3 短名字（C:\Users\RUNNER~1\...），
+        # 有的代码 resolve() 后变成长名字，替换不掉；一开始就用长名字
+        root = Path(folder).resolve() / "vault"
         i18n.use(c.language)
         try:
             build_vault(root, c)
