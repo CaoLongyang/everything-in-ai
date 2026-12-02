@@ -861,7 +861,7 @@
  "评价有用": "Rated useful",
  "说明：这个话题的新闻会讲什么，带几个例子更准": "Description: what news on this topic is about; a few examples make it more accurate",
  "说的和看的对不上": "What you say vs. what you read",
- "请先填写 vault 路径": "Please enter the vault path first",
+ "请先打开知识库（在「管理 → 知识库」里选）": "Open a vault first (Manage → Vault)",
  "请填一个文件夹": "Please enter a folder",
  "请填写媒体名和 http(s) 开头的 RSS 地址": "Please enter the outlet's name and an RSS address starting with http(s)",
  "请填写导出文件的路径": "Please enter the path of the export file",

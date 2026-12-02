@@ -232,11 +232,11 @@ details.hl-group > summary.gh:hover h4 { color: var(--accent); }
 .setup-dots span.done { background: var(--soft); border-color: var(--soft); color: var(--good); }
 .setup-actions { margin-top: 14px; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 10px 0; }
-.card { text-align: left; border: 1.4px solid var(--line); background: var(--panel); border-radius: 4px; padding: 10px 12px; cursor: pointer; color: var(--ink); }
-.card b { display: block; font-size: 15px; }
-.card span { color: var(--muted); font-size: 12.5px; }
-.card:hover { border-color: var(--ink2); }
-.card.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.choice { text-align: left; border: 1.4px solid var(--line); background: var(--panel); border-radius: 4px; padding: 10px 12px; cursor: pointer; color: var(--ink); white-space: normal; }
+.choice b { display: block; font-size: 15px; }
+.choice span { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.choice:hover { border-color: var(--ink2); }
+.choice.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .folders { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-height: 260px; overflow: auto; border: 1px solid var(--line); padding: 8px; border-radius: 4px; margin-top: 8px; }
 .folders button { text-align: left; }
 .drop { border: 2px dashed var(--line); border-radius: 6px; padding: 28px 16px; text-align: center; color: var(--ink2); margin: 10px 0; }
@@ -336,13 +336,13 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
 .props td:first-child { color: var(--muted); width: 150px; white-space: nowrap; }
 .chat-head { display: flex; gap: 10px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
 .chat-head h2 { font: 700 22px/1.3 var(--serif); }
-.bubbles { display: flex; flex-direction: column; gap: 14px; margin-top: 16px; }
-.bubble { max-width: 82%; border-radius: 6px; padding: 10px 14px; border: 1px solid var(--line); background: var(--panel); }
-.bubble.user { align-self: flex-end; background: var(--soft); border-color: transparent; }
-.bubble.assistant { align-self: flex-start; }
-.bubble .who { font-size: 12px; color: var(--muted); margin-bottom: 4px; font-family: var(--mono); }
-.bubble .md p:first-child { margin-top: 0; } .bubble .md p:last-child { margin-bottom: 0; }
-.bubble details { margin: 0 0 8px; }
+.turns { display: flex; flex-direction: column; gap: 14px; margin-top: 16px; }
+.turn { max-width: 82%; border-radius: 6px; padding: 10px 14px; border: 1px solid var(--line); background: var(--panel); }
+.turn.user { align-self: flex-end; background: var(--soft); border-color: transparent; }
+.turn.assistant { align-self: flex-start; }
+.turn .who { font-size: 12px; color: var(--muted); margin-bottom: 4px; font-family: var(--mono); }
+.turn .md p:first-child { margin-top: 0; } .turn .md p:last-child { margin-bottom: 0; }
+.turn details { margin: 0 0 8px; }
 .notes-box { margin-top: 18px; border-left: 2px solid var(--accent); padding: 6px 14px; }
 .notes-box .who { color: var(--accent); font-size: 12px; }
 .part { margin: 8px 0; padding: 6px 10px; border-radius: 4px; border: 1px dashed var(--faint); background: var(--panel); }
@@ -394,7 +394,7 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
   .manage .menu { flex-direction: row; overflow-x: auto; }
   .manage .menu button small { display: none; }
   .gsearch { display: none; }
-  .bubble { max-width: 100%; }
+  .turn { max-width: 100%; }
   .ch > button { grid-template-columns: 32px auto 1fr auto; } .ch .tag { display: none; }
   .ch .body { padding-left: 0; }
 }
@@ -1329,7 +1329,7 @@ async function loadProfiles(open = "") {
   const r = await api("profiles");
   profilesLoaded = true;
   const box = $("#profileList");
-  if (r.error) { box.innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
+  if (r.error) { box.innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; $("#profileView").innerHTML = `<div class="empty">${esc(r.error)}</div>`; profilesLoaded = false; return; }
   if (!r.profiles.length) {
     box.innerHTML = `<div class="empty">${tr("还没有画像。")}</div>`;
     $("#profileView").innerHTML = `<div class="empty">${tr("还没有画像。用右边的「生成新的画像」生成第一份：先看要发多少字，你确认后才发送。")}</div>`;
@@ -1627,7 +1627,7 @@ function drawConv() {
       <div class="path">${esc(ai)} ${tr("· 我 {0} 条 · {1} {2} 条", mine, esc(ai), r.messages.length - mine)} ${r.tags.map((t) => `<span class="chip">#${esc(t)}</span>`).join("")}</div></div>
       <div class="row"><label class="check"><input type="checkbox" id="onlyMeView" ${onlyMeView ? "checked" : ""}> ${tr("只看我说的")}</label>
       <a href="obsidian://open?path=${encodeURIComponent(r.absolute)}"><button>${tr("在 Obsidian 中打开")}</button></a></div></div>
-    <div class="bubbles">${msgs.map((m) => `<div class="bubble ${m.role}"><div class="who">${m.role === "user" ? tr("我") : esc(ai)} · ${esc(m.time || tr("时间未知"))}</div>
+    <div class="turns">${msgs.map((m) => `<div class="turn ${m.role}"><div class="who">${m.role === "user" ? tr("我") : esc(ai)} · ${esc(m.time || tr("时间未知"))}</div>
       ${m.thinking && !onlyMeView ? `<details><summary>${tr("思考过程")}</summary><div class="md">${renderMarkdown(m.thinking)}</div></details>` : ""}
       ${messageBody(m)}</div>`).join("") || `<div class="empty">${tr("没有消息。")}</div>`}</div>
     ${r.notes ? `<div class="notes-box"><div class="who">${tr("我的笔记（写在对话文件里，重新导入不会动）")}</div><div class="md">${renderMarkdown(r.notes)}</div></div>` : ""}`;
@@ -2147,7 +2147,7 @@ function setupTimezone() {
 function setupAI() {
   const cards = [...setupState.presets, { id: "none", name: tr("先不用"), note: tr("导入、搜索、新闻雷达都能用；画像要 AI") }];
   setupShell(`<p class="hint">${tr("写画像、给兴趣起名要用 AI。key 只存在你知识库里的")} <code>.env</code> ${tr("文件，不会显示出来。")}</p>
-    <div class="cards">${cards.map((c) => `<button class="card ${c.id === setupAi ? "on" : ""}" data-ai="${esc(c.id)}"><b>${esc(c.name)}</b><span>${esc(c.note || "")}</span></button>`).join("")}</div>
+    <div class="cards">${cards.map((c) => `<button class="choice ${c.id === setupAi ? "on" : ""}" data-ai="${esc(c.id)}"><b>${esc(c.name)}</b><span>${esc(c.note || "")}</span></button>`).join("")}</div>
     <div id="setupAiForm"></div>`, `<button class="primary" id="setupOk" disabled>${tr("保存并试一下")}</button><button class="link" id="setupSkip">${tr("先跳过")}</button>`);
   $("#setupSkip").addEventListener("click", () => goSetup(3));
   document.querySelectorAll("[data-ai]").forEach((b) => b.addEventListener("click", () => { setupAi = b.dataset.ai; setupAI(); }));
@@ -2284,12 +2284,12 @@ async function setupDone() {
 }
 
 const loaded = {};
-function showTab(tab, sub = "") {
+function showTab(tab, sub = "", push = true) {
   if (!document.getElementById("tab-" + tab)) tab = "home";
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   document.querySelectorAll("section.tab").forEach((x) => x.classList.toggle("on", x.id === "tab-" + tab));
   document.body.classList.toggle("on-me", tab === "me");
-  if (location.hash.slice(1) !== tab) history.replaceState(null, "", "#" + tab);
+  if (location.hash.slice(1) !== tab) history[push ? "pushState" : "replaceState"](null, "", "#" + tab);
   if (tab === "me" && !profilesLoaded) loadProfiles();
   if (tab === "me" && !dashLoaded) loadDashboard();
   if (tab === "find" || tab === "manage") showSub(tab, sub || store("eia." + tab));
@@ -2364,7 +2364,9 @@ $("#vault").value = DEFAULT_VAULT || store("eia.vault") || recent()[0] || "";
 if (DEFAULT_VAULT) { const list = [DEFAULT_VAULT, ...recent().filter((x) => x !== DEFAULT_VAULT)].slice(0, 8); store("eia.recent", JSON.stringify(list)); }
 $("#vault").addEventListener("change", () => store("eia.vault", $("#vault").value.trim()));
 fillRecent(); syncThinking();
-showTab(location.hash.slice(1) || "home");  // 地址后面加 #me、#find 这样可以直接打开某一页
+showTab(location.hash.slice(1) || "home", "", false);  // 地址后面加 #me、#find 这样可以直接打开某一页
+// 后退、前进、手动改地址后面的 #：跟着换页（不再往历史里加一条）
+window.addEventListener("hashchange", () => showTab(location.hash.slice(1) || "home", "", false));
 refreshHome();
 </script>
 </body>

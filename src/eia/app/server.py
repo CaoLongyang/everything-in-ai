@@ -60,7 +60,7 @@ def run_cli(*args: str) -> dict[str, Any]:
 def _vault(params: dict[str, Any]) -> str:
     value = str(params.get("vault") or "").strip()
     if not value:
-        raise ValueError(tr("请先填写 vault 路径"))
+        raise ValueError(tr("请先打开知识库（在「管理 → 知识库」里选）"))
     return value
 
 

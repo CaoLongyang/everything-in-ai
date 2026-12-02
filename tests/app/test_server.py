@@ -95,7 +95,7 @@ def test_actions(server: tuple[str, str, Path]) -> None:
     assert listed["recent"][0]["action"] == "like" and listed["recent"][0]["delta"] == 0.15
     clear = {"action": "headlines_events_clear", "params": {"vault": str(vault)}}
     assert _post(base, clear, token) == {"cleared": True}
-    assert "请先填写" in _post(base, {"action": "validate", "params": {}}, token)["error"]
+    assert "请先打开知识库" in _post(base, {"action": "validate", "params": {}}, token)["error"]
     assert "没有这个操作" in str(_bad(base, token))
 
 

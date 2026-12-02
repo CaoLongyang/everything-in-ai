@@ -359,8 +359,26 @@ def _fake(folder: Path, name: str, body: str) -> None:
     path.chmod(0o755)
 
 
+def _bash() -> str | None:
+    """找 bash。Windows 上 System32 里的 bash.exe 是 WSL 的入口，要跳过它找 Git Bash。"""
+    if sys.platform != "win32":
+        return shutil.which("bash")
+    git = shutil.which("git")
+    # Git 装在 <Git>/cmd/git.exe 或 <Git>/mingw64/bin/git.exe；
+    # bash 用 <Git>/usr/bin 里的，<Git>/bin 的那个会往 PATH 前面加东西，测试用的假 uv 就不灵了
+    if git:
+        for parent in Path(git).resolve().parents:
+            candidate = parent / "usr" / "bin" / "bash.exe"
+            if candidate.is_file():
+                return str(candidate)
+    found = shutil.which("bash")
+    if found and "system32" not in found.lower():
+        return found
+    return None
+
+
 def test_F26_08_install_sh_without_uv(tmp_path: Path) -> None:
-    bash = shutil.which("bash")
+    bash = _bash()
     assert bash, "测试要用 bash（Windows 上是 Git Bash）"
     bin_dir, home, log = tmp_path / "bin", tmp_path / "home", tmp_path / "log.txt"
     bin_dir.mkdir()
