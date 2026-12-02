@@ -8,7 +8,7 @@ from pathlib import Path
 from eia.i18n import tr
 
 DB_PATH = Path(".eia") / "eia.db"
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 
 class DatabaseError(Exception):
@@ -125,6 +125,13 @@ CREATE TABLE IF NOT EXISTS daily (
     slot INTEGER NOT NULL,          -- 第几个
     reason TEXT NOT NULL,           -- 推荐 / 换口味 / 新进展
     PRIMARY KEY (day, key)
+);
+""",
+    # 按兴趣推荐的新闻源组，用户点掉的不再推荐（onboarding.delta-reorder.md 第 5 节）
+    7: """
+CREATE TABLE IF NOT EXISTS source_dismissed (
+    grp TEXT PRIMARY KEY,           -- catalog.yaml 里的组名
+    at TEXT NOT NULL
 );
 """,
 }

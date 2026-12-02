@@ -1,9 +1,11 @@
 # eia 自带的推荐源目录（docs/specs/headline-radar.delta-sources.md 第 6 节）。
 # 每一项都是 config.yaml 里 headlines.feeds 的合法写法，测试（F15-07）会逐项检查。
 # checked 是最后一次实测全部可用的日期；加新源前先用 eia headlines check 测一遍。
+# tags：兴趣里出现这些词时推荐这一组（onboarding.delta-reorder.md 第 5 节），只在本机比对文字。
 checked: 2026-11-30
 groups:
   - name: 国际新闻
+    tags: [国际, 时事, 世界, 政治, 战争, world, international, politics]
     sources:
       - {publisher: BBC, url: https://feeds.bbci.co.uk/news/world/rss.xml}
       - {publisher: BBC, url: https://feeds.bbci.co.uk/zhongwen/simp/rss.xml}
@@ -19,6 +21,7 @@ groups:
       - {publisher: ABC News Australia, url: https://www.abc.net.au/news/feed/2942460/rss.xml}
       - {publisher: 中国新闻网, url: https://www.chinanews.com.cn/rss/scroll-news.xml}
   - name: 中文热榜
+    tags: [热榜, 热搜, 知乎, 微博, B站, 抖音, 头条]
     note: 知乎、微博、抖音、头条经 NewsNow（第三方开源服务，可能断，地址可换成自己架的）；B站直接访问。
     sources:
       - {type: hotlist, platform: zhihu}
@@ -27,6 +30,7 @@ groups:
       - {type: hotlist, platform: douyin}
       - {type: hotlist, platform: toutiao}
   - name: 科技
+    tags: [科技, 数码, 手机, 互联网, 电脑, tech, technology, gadget]
     sources:
       - {type: hackernews, min_score: 100}
       - {publisher: The Verge, url: https://www.theverge.com/rss/index.xml}
@@ -41,6 +45,7 @@ groups:
       - {publisher: BBC, url: https://feeds.bbci.co.uk/news/technology/rss.xml}
       - {publisher: The Guardian, url: https://www.theguardian.com/technology/rss}
   - name: AI
+    tags: [AI, 人工智能, 大模型, LLM, 机器学习, 深度学习, machine learning, ChatGPT, Claude]
     sources:
       - {publisher: MIT Technology Review, url: https://www.technologyreview.com/feed/}
       - {publisher: Simon Willison, url: https://simonwillison.net/atom/everything/}
@@ -48,12 +53,14 @@ groups:
       - {publisher: OpenAI, url: https://openai.com/news/rss.xml}
       - {publisher: 量子位, url: https://www.qbitai.com/feed}
   - name: 开发者
+    tags: [编程, 开发, 程序员, 代码, 开源, programming, developer, coding, software, GitHub]
     sources:
       - {publisher: GitHub Blog, url: https://github.blog/feed/}
       - {publisher: V2EX, url: https://www.v2ex.com/index.xml}
       - {publisher: 阮一峰, url: https://www.ruanyifeng.com/blog/atom.xml}
       - {publisher: InfoQ, url: https://feed.infoq.com/}
   - name: 马来西亚
+    tags: [马来西亚, 大马, 吉隆坡, Malaysia]
     sources:
       - {publisher: Malay Mail, url: https://www.malaymail.com/feed/rss/malaysia}
       - {publisher: Free Malaysia Today, url: https://www.freemalaysiatoday.com/feed/}
@@ -62,9 +69,11 @@ groups:
       - {publisher: Lowyat.NET, url: https://www.lowyat.net/feed/}
       - {publisher: SoyaCincau, url: https://soyacincau.com/feed/}
   - name: 新加坡
+    tags: [新加坡, Singapore]
     sources:
       - {publisher: The Straits Times, url: https://www.straitstimes.com/news/singapore/rss.xml}
   - name: 基督教
+    tags: [基督教, 信仰, 教会, 圣经, 宗教信仰, Christian, faith, church, Bible]
     sources:
       - {publisher: Christianity Today, url: https://www.christianitytoday.com/feed/}
       - {publisher: The Gospel Coalition, url: https://www.thegospelcoalition.org/feed/}
@@ -72,19 +81,23 @@ groups:
       - {publisher: Christian Post, url: https://www.christianpost.com/rss}
       - {publisher: Catholic News Agency, url: https://www.catholicnewsagency.com/rss/news.xml}
   - name: 财经
+    tags: [财经, 理财, 投资, 股票, 基金, 经济, 金融, finance, investing, stock, economy]
     sources:
       - {publisher: CNBC, url: https://www.cnbc.com/id/100003114/device/rss/rss.html}
       - {publisher: 华尔街见闻, url: https://dedicated.wallstreetcn.com/rss.xml}
   - name: 体育·足球
+    tags: [足球, 英超, 世界杯, 欧冠, football, soccer]
     sources:
       - {publisher: BBC Sport, url: https://feeds.bbci.co.uk/sport/football/rss.xml}
       - {publisher: The Guardian, url: https://www.theguardian.com/football/rss}
       - {publisher: ESPN, url: https://www.espn.com/espn/rss/soccer/news}
       - {publisher: Sky Sports, url: https://www.skysports.com/rss/12040}
   - name: 跑步
+    tags: [跑步, 马拉松, 长跑, running, marathon]
     sources:
       - {publisher: Runner's World, url: https://www.runnersworld.com/rss/all.xml/}
   - name: 游戏
+    tags: [游戏, 电子游戏, 主机, 手游, game, gaming]
     sources:
       - {publisher: IGN, url: https://feeds.feedburner.com/ign/all}
       - {publisher: GameSpot, url: https://www.gamespot.com/feeds/news/}
@@ -92,6 +105,7 @@ groups:
       - {publisher: Polygon, url: https://www.polygon.com/rss/index.xml}
       - {publisher: 机核, url: https://www.gcores.com/rss}
   - name: 科学
+    tags: [科学, 物理, 天文, 航天, 生物, 医学, science, space, physics]
     sources:
       - {publisher: ScienceDaily, url: https://www.sciencedaily.com/rss/all.xml}
       - {publisher: Nature, url: https://www.nature.com/nature.rss}

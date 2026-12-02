@@ -52,11 +52,15 @@ EXTRA: dict[str, dict[str, Any]] = {
     "interests_layers_save": {"directions": [{"name": "汽车", "topics": [{"name": "汽车生活"}]}]},
     "digest_set_min": {"value": 0.5},
     "digest_rate": {"url": "https://p.example/1", "title": "挑的", "relevant": True, "why": "好"},
-    "setup_vault": {"path": "PLACEHOLDER"},
+    "setup_vault": {"path": "PLACEHOLDER", "timezone": "Asia/Shanghai"},
     "setup_timezone": {"timezone": "Asia/Shanghai"},
     "setup_ai": {"choice": "ollama", "model": "qwen3:8b"},
     "setup_embed": {"use": False},
-    "setup_news": {"region": "CN"},
+    "sources_toggle": {"group": "科技", "on": True},
+    "sources_region": {"region": "MY"},
+    "sources_discover": {"url": "example.test"},
+    "sources_add": {"url": "https://example.test/rss", "publisher": "例子"},
+    "sources_dismiss": {"group": "跑步"},
     "setup_import": {"path": "missing.zip"},
 }
 
@@ -113,7 +117,8 @@ def test_every_action_runs(root: Path, tmp_path: Path, monkeypatch: pytest.Monke
 
     monkeypatch.setattr(server, "run_cli", cli)
     EXTRA["setup_vault"]["path"] = str(tmp_path / "new-vault")
-    skip = {"open_config"}  # 会打开资源管理器，下面单独测
+    # 会打开资源管理器、弹出系统窗口的，下面单独测
+    skip = {"open_config", "open_folder", "setup_pick_folder"}
     results: dict[str, dict[str, Any]] = {}
     for name in sorted(server.ACTIONS):
         if name in skip:
@@ -148,3 +153,15 @@ def test_open_config_uses_system_program(root: Path, monkeypatch: pytest.MonkeyP
     assert _call("open_config", {"vault": str(root)})["opened"].endswith("config.yaml")
     assert _call("open_config", {"vault": str(root), "reveal": True})["opened"]
     assert len(launched) == 2
+
+
+def test_open_folder_and_picker_are_faked(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from eia.app import setup
+
+    opened: list[Path] = []
+    monkeypatch.setattr(setup, "open_folder", lambda path: opened.append(path))
+    assert _call("open_folder", {"vault": str(root), "name": "chats"})["opened"]
+    assert opened == [(root / "chats").resolve()]
+    assert "只能打开" in _call("open_folder", {"vault": str(root), "name": "/"})["error"]
+    monkeypatch.setattr(setup, "_run_picker", lambda start: (_ for _ in ()).throw(OSError("x")))
+    assert _call("setup_pick_folder", {"path": str(root)}) == {"fallback": True}

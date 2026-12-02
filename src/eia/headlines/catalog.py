@@ -27,6 +27,7 @@ class CatalogGroup:
     name: str
     note: str
     sources: tuple[CatalogSource, ...]
+    tags: tuple[str, ...] = ()  # 兴趣里出现这些词时推荐这一组
 
 
 def source_key(config: dict[str, Any]) -> str:
@@ -51,5 +52,6 @@ def load_catalog() -> tuple[str, list[CatalogGroup]]:
             )
             for item in group["sources"]
         )
-        groups.append(CatalogGroup(str(group["name"]), str(group.get("note") or ""), sources))
+        tags = tuple(str(t) for t in group.get("tags") or ())
+        groups.append(CatalogGroup(str(group["name"]), str(group.get("note") or ""), sources, tags))
     return str(data["checked"]), groups

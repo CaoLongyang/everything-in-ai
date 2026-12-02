@@ -25,7 +25,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 import yaml
 
 from eia import i18n
-from eia.headlines.regions import REGION_BY_CODE, REGIONS, Region, guess_region
+from eia.headlines.regions import REGION_BY_CODE, Region, guess_region
 from eia.i18n import mark, tr
 from eia.schema.configedit import update_section
 from eia.schema.io import atomic_write
@@ -38,7 +38,7 @@ EMBED_SIZE = mark("约 1.2 GB")
 _ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
-class SetupError(Exception):
+class SetupError(ValueError):
     """填的东西不对，页面上原样显示。"""
 
 
@@ -89,6 +89,47 @@ def list_folder(path: str) -> dict[str, Any]:
         "parent": str(parent) if parent else "",
         "folders": [{"name": p.name, "path": str(p), "vault": is_vault(p)} for p in children],
     }
+
+
+# 系统自带的选文件夹窗口（onboarding.delta-reorder.md 第 6 节）：放进子进程里跑，
+# 窗口置顶，免得被浏览器挡住；弹不出来（没有 tkinter、没有图形界面）就退回页面里的列表。
+PICKER_SCRIPT = """
+import sys
+try:
+    import tkinter
+    from tkinter import filedialog
+    root = tkinter.Tk()
+except Exception:
+    sys.exit(3)
+root.withdraw()
+root.attributes("-topmost", True)
+chosen = filedialog.askdirectory(parent=root, initialdir=sys.argv[1] or None, mustexist=False)
+sys.stdout.buffer.write((chosen or "").encode("utf-8"))
+"""
+PICKER_TIMEOUT_S = 600
+
+Picker = Callable[[str], "subprocess.CompletedProcess[bytes]"]
+
+
+def _run_picker(start: str) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(
+        [sys.executable, "-c", PICKER_SCRIPT, start],
+        capture_output=True,
+        timeout=PICKER_TIMEOUT_S,
+        check=False,
+    )
+
+
+def pick_folder(start: str = "", runner: Picker | None = None) -> dict[str, Any]:
+    """弹出系统的选文件夹窗口。返回 {"path": 选的路径}（点了取消是空的），或 {"fallback": True}。"""
+    try:
+        result = (runner or _run_picker)(start.strip())
+    except (OSError, subprocess.SubprocessError):
+        return {"fallback": True}
+    if result.returncode != 0:
+        return {"fallback": True}
+    chosen = result.stdout.decode("utf-8", errors="replace").strip()
+    return {"path": str(Path(chosen)) if chosen else ""}
 
 
 # ---------- 2. 时区 ----------
@@ -185,6 +226,10 @@ def _tzutil() -> str:
 
 def timezones() -> list[str]:
     return sorted(z for z in available_timezones() if "/" in z and not z.startswith("Etc/"))
+
+
+def vault_timezone(root: Path) -> str:
+    return str(_load(root).get("timezone") or "")
 
 
 def set_timezone(root: Path, name: str) -> None:
@@ -451,18 +496,12 @@ def save_embed(root: Path, use: bool) -> dict[str, Any]:
     return {"embed": use}
 
 
-# ---------- 5. 关心哪里的新闻 ----------
+# ---------- 默认新闻源（开始使用里不再单独问，onboarding.delta-reorder.md 第 2 节） ----------
 
 
-# 不管哪个地区都默认勾上的（和 config.yaml 模板里的一样）
-BASE_SOURCES = (
-    "https://feeds.bbci.co.uk/news/world/rss.xml",
-    "https://feeds.bbci.co.uk/zhongwen/simp/rss.xml",
-    "https://www.aljazeera.com/xml/rss/all.xml",
-    "https://www.theguardian.com/world/rss",
-    "https://www.chinanews.com.cn/rss/scroll-news.xml",
-    "hackernews",
-)
+# 不管哪个地区都默认开的组（onboarding.delta-reorder.md 第 2 节，2026-12-02 作者定）。
+# 基督教、体育·足球、跑步、游戏、财经、开发者默认不开，设置里能开。
+DEFAULT_GROUPS = ("国际新闻", "科技", "AI", "科学")
 CHINESE_HOT = ("hotlist:zhihu", "hotlist:weibo", "hotlist:bilibili")  # 中文地区默认勾上
 
 
@@ -490,41 +529,36 @@ def _catalog() -> list[tuple[str, str, list[tuple[str, str, dict[str, Any]]]]]:
     ]
 
 
-def news_options(root: Path, zone: str = "") -> dict[str, Any]:
-    """推荐源目录按组列出来，按地区标好默认勾哪些；已经配过的就勾已经在用的。"""
-    region = guess_region(zone or guess_timezone())
-    current = _load(root).get("headlines")
-    feeds = current.get("feeds") if isinstance(current, dict) else None
-    using = (
-        sorted({short_key(f) for f in feeds if isinstance(f, dict)})
-        if isinstance(feeds, list)
-        else None
-    )
-    return {
-        "region": region.code,
-        "regions": [{"code": r.code, "name": tr(r.name)} for r in REGIONS],
-        "defaults": {r.code: default_keys(r) for r in REGIONS},
-        "using": using,
-        "groups": [
-            {
-                "name": tr(name),
-                "note": tr(note) if note else note,
-                "key": name,
-                "sources": [{"key": k, "label": label} for k, label, _ in s],
-            }
-            for name, note, s in _catalog()
-        ],
-    }
-
-
 def default_keys(region: Region) -> list[str]:
-    keys = list(BASE_SOURCES)
+    """默认开的源：通用的几组 + 这个地区自己的组；中文地区再加几个中文热榜。"""
+    keys: list[str] = []
+    for name, _, sources in _catalog():
+        if name in DEFAULT_GROUPS or name in region.groups:
+            keys += [k for k, _, _ in sources]
     if region.code in ("CN", "HK", "TW"):
         keys += CHINESE_HOT
-    for name, _, sources in _catalog():
-        if name in region.groups:
-            keys += [k for k, _, _ in sources]
     return list(dict.fromkeys(keys))
+
+
+def default_feeds(root: Path) -> list[dict[str, Any]]:
+    """按知识库的时区猜地区，默认开的源的配置（和 save_news 写的一样）。"""
+    region = guess_region(vault_timezone(root) or guess_timezone())
+    by_key = {k: config for _, _, sources in _catalog() for k, _, config in sources}
+    return [dict(by_key[k]) for k in default_keys(region) if k in by_key]
+
+
+def has_news(root: Path) -> bool:
+    return isinstance(_load(root).get("headlines"), dict)
+
+
+def apply_default_news(root: Path, zone: str = "") -> dict[str, Any] | None:
+    """没有 headlines 段时写一份默认的（按时区猜地区）；已经有的一个字不改，返回 None。"""
+    if has_news(root):
+        return None
+    if not zone:
+        raw = _load(root).get("timezone")
+        zone = str(raw) if raw else guess_timezone()
+    return save_news(root, guess_region(zone).code)
 
 
 def save_news(root: Path, region_code: str, keys: list[str] | None = None) -> dict[str, Any]:
@@ -558,7 +592,7 @@ def save_news(root: Path, region_code: str, keys: list[str] | None = None) -> di
     return {"feeds": len(feeds), "cluster": section["cluster"], "country": region.code}
 
 
-# ---------- 7. 导入对话 ----------
+# ---------- 2. 导入对话 ----------
 
 PLATFORMS = {"chatgpt": "ChatGPT", "claude": "Claude", "gemini": "Gemini"}
 PEEK = 256 * 1024
@@ -592,6 +626,41 @@ def detect_platform(path: Path) -> str | None:
     return None
 
 
+def import_export(root: Path, path: Path) -> dict[str, Any]:
+    """认出是哪家再导入，返回个数（新导入、更新、没变、跳过）；认不出就说清楚，不导入。"""
+    from eia.chat import chatgpt, claude, gemini
+    from eia.chat.importer import import_conversations
+    from eia.chat.model import ExportFormatError
+    from eia.schema.vault import VaultError
+
+    platform = detect_platform(path)
+    if platform is None:
+        raise SetupError(
+            tr("{name} 看不出是 ChatGPT、Claude 还是 Gemini 的导出包，没有导入", name=path.name)
+        )
+    try:
+        if platform == "chatgpt":
+            conversations, notes = chatgpt.read_export(path)
+        elif platform == "claude":
+            conversations, notes = claude.read_exports((path,))
+        else:
+            conversations, notes = gemini.read_export(path)
+        # Gemini 插件可能某次没加载完：消息比文件里少时不覆盖（和 eia import gemini 一样）
+        result = import_conversations(root, conversations, refuse_fewer=platform == "gemini")
+    except (ExportFormatError, VaultError) as exc:
+        raise SetupError(tr("{exc}。没有写入任何文件", exc=exc)) from exc
+    detail = [*notes, *(f"{p}  {reason}" for p, reason in result.skipped)]
+    return {
+        "platform": PLATFORMS[platform],
+        "total": len(conversations),
+        "created": len(result.created),
+        "updated": len(result.updated),
+        "unchanged": result.unchanged,
+        "skipped": len(result.skipped),
+        "detail": "\n".join(str(line) for line in detail),
+    }
+
+
 def downloads_folder(home: Path | None = None) -> Path:
     return (home or Path.home()) / "Downloads"
 
@@ -607,3 +676,47 @@ def recent_zips(folder: Path | None = None, limit: int = 10) -> list[dict[str, A
         {"path": str(p), "name": p.name, "mb": round(p.stat().st_size / 1e6, 1)}
         for p in files[:limit]
     ]
+
+
+# ---------- 设置：文件存在哪（onboarding.delta-reorder.md 第 7 节） ----------
+
+# 页面只能传这里的名字；路径由后端按知识库算出来
+FOLDERS: tuple[tuple[str, str, str], ...] = (
+    ("vault", "", mark("知识库")),
+    ("chats", "chats", mark("对话")),
+    ("profile", "profile", mark("画像")),
+    ("headlines", "inbox/headlines", mark("新闻")),
+    ("digest", "inbox/digest", mark("兴趣简报")),
+    ("clips", "inbox/clips", mark("剪藏")),
+)
+
+
+def vault_folders(root: Path) -> list[dict[str, Any]]:
+    return [
+        {"name": name, "label": tr(label), "path": str(root / rel), "exists": (root / rel).is_dir()}
+        for name, rel, label in FOLDERS
+    ]
+
+
+def folder_path(root: Path, name: str) -> Path:
+    """按名字找知识库里面的文件夹；不认识的名字、算出来在知识库外面的一律拒绝（F26-15）。"""
+    rel = next((r for n, r, _ in FOLDERS if n == name), None)
+    if rel is None:
+        raise SetupError(tr("只能打开知识库里面的文件夹"))
+    base = root.resolve()
+    target = (base / rel).resolve()
+    if target != base and base not in target.parents:
+        raise SetupError(tr("只能打开知识库里面的文件夹"))
+    if not target.is_dir():
+        raise SetupError(tr("{path} 还没有建出来", path=target))
+    return target
+
+
+def open_folder(path: Path, launch: Callable[[list[str]], Any] | None = None) -> None:
+    """在资源管理器 / 访达 / 文件管理器里打开。"""
+    if launch is None:
+        if sys.platform == "win32":
+            os.startfile(path)  # 用户点了按钮才打开，打开的是知识库里的文件夹
+            return
+        launch = subprocess.Popen
+    launch(["open" if sys.platform == "darwin" else "xdg-open", str(path)])

@@ -798,6 +798,14 @@ def action_config_save_form(params: dict[str, Any]) -> dict[str, Any]:
                 for f in form_hl.get("feeds") or []
                 if isinstance(f, dict)
             ]
+            old_hl = (yaml.safe_load(text) or {}).get("headlines") or {}
+            old_hl = old_hl if isinstance(old_hl, dict) else {}
+            if "feeds" not in form_hl:  # 新闻源在「管理 → 新闻雷达」里管，表单不带就保留
+                feeds = [f for f in old_hl.get("feeds") or [] if isinstance(f, dict)]
+            if not feeds:  # 第一次打开新闻雷达：用推荐的一组
+                from eia.app import setup
+
+                feeds = setup.default_feeds(path.parent)
             hl = {
                 "min_sources": int(form_hl.get("min_sources") or 3),
                 "window_hours": float(form_hl.get("window_hours") or 36),
@@ -805,16 +813,20 @@ def action_config_save_form(params: dict[str, Any]) -> dict[str, Any]:
             }
             if form_hl.get("similarity") not in (None, ""):
                 hl["similarity"] = float(form_hl["similarity"])
-            old_hl = (yaml.safe_load(text) or {}).get("headlines") or {}
-            if isinstance(old_hl, dict) and old_hl.get("newsnow"):
+            if old_hl.get("newsnow"):
                 hl["newsnow"] = old_hl["newsnow"]  # 表单里没有，原样保留
             search = form_hl.get("interest_search")
             if isinstance(search, dict) and search.get("enabled"):
+                old_search = old_hl.get("interest_search")
+                old_search = old_search if isinstance(old_search, dict) else {}
+                # 地区在「新闻源」里改，表单不带就保留
+                country = _clean(search.get("country") or old_search.get("country")).upper()
                 hl["interest_search"] = {
                     "enabled": True,
                     "lang": _clean(search.get("lang")) or "zh-CN",
-                    "country": _clean(search.get("country")).upper() or "US",
                 }
+                if country or "country" not in old_search:
+                    hl["interest_search"]["country"] = country or "US"
             hl["feeds"] = [f for f in feeds if f]
         text = replace_section(text, "headlines", hl)
     return _save_config(path, text)
@@ -1139,12 +1151,29 @@ def action_setup_state(params: dict[str, Any]) -> dict[str, Any]:
 
 
 def action_setup_vault(params: dict[str, Any]) -> dict[str, Any]:
+    """第 1 步：知识库放在哪 + 时区（onboarding.delta-reorder.md 第 1 节）。
+
+    新建的知识库记下网页现在的语言、时区，并按时区猜的地区写一份默认新闻源（第 2 节）；
+    已经有的知识库只在时区改了时写时区，新闻源一个字不改。
+    """
     from eia.app import setup
 
     result = setup.open_vault(str(params.get("path") or ""))
-    if result.created:  # 新建的知识库记下网页现在的语言
-        update_section(Path(result.path), "language", i18n.current())
-    return {"path": result.path, "created": result.created}
+    root = Path(result.path)
+    zone = _clean(params.get("timezone"))
+    if result.created:
+        update_section(root, "language", i18n.current())
+    if zone and (result.created or zone != setup.vault_timezone(root)):
+        setup.set_timezone(root, zone)
+    news = setup.apply_default_news(root, zone) if result.created else None
+    return {"path": result.path, "created": result.created, "news": news}
+
+
+def action_setup_pick_folder(params: dict[str, Any]) -> dict[str, Any]:
+    """系统自带的选文件夹窗口；弹不出来时返回 fallback，页面改用列表（第 6 节）。"""
+    from eia.app import setup
+
+    return setup.pick_folder(_clean(params.get("path")))
 
 
 def action_set_language(params: dict[str, Any]) -> dict[str, Any]:
@@ -1217,25 +1246,72 @@ def action_setup_embed(params: dict[str, Any]) -> dict[str, Any]:
     return setup.save_embed(_config_path(params).parent, bool(params.get("use")))
 
 
-def action_setup_news_options(params: dict[str, Any]) -> dict[str, Any]:
-    from zoneinfo import ZoneInfo
+def action_sources_get(params: dict[str, Any]) -> dict[str, Any]:
+    from eia.app import sources
 
+    return sources.state(_config_path(params).parent)
+
+
+def action_sources_defaults(params: dict[str, Any]) -> dict[str, Any]:
+    """已有知识库但还没配新闻源：用户点了「用推荐的一组」才写（作者 2026-12-02 定）。"""
     from eia.app import setup
 
     root = _config_path(params).parent
-    zone = load_config(root).timezone
-    return setup.news_options(root, zone.key if isinstance(zone, ZoneInfo) else "")
+    return {"news": setup.apply_default_news(root)}
 
 
-def action_setup_news(params: dict[str, Any]) -> dict[str, Any]:
+def action_sources_toggle(params: dict[str, Any]) -> dict[str, Any]:
+    from eia.app import sources
+
+    root = _config_path(params).parent
+    on = bool(params.get("on"))
+    if params.get("group"):
+        return sources.set_group(root, _clean(params.get("group")), on)
+    return sources.set_source(root, str(params.get("key") or ""), on)
+
+
+def action_sources_region(params: dict[str, Any]) -> dict[str, Any]:
+    from eia.app import sources
+
+    return sources.set_region(_config_path(params).parent, _clean(params.get("region")))
+
+
+def action_sources_discover(params: dict[str, Any]) -> dict[str, Any]:
+    """找一找：只读网页、先抓一次，不写配置。"""
+    from eia.app import sources
+
+    return sources.discover(_clean(params.get("url")))
+
+
+def action_sources_add(params: dict[str, Any]) -> dict[str, Any]:
+    from eia.app import sources
+
+    root = _config_path(params).parent
+    if params.get("query"):
+        return sources.add_query(root, _clean(params.get("query")))
+    return sources.add_source(root, _clean(params.get("url")), _clean(params.get("publisher")))
+
+
+def action_sources_dismiss(params: dict[str, Any]) -> dict[str, Any]:
+    from eia.app import sources
+
+    return sources.dismiss(_config_path(params).parent, _clean(params.get("group")))
+
+
+def action_vault_folders(params: dict[str, Any]) -> dict[str, Any]:
     from eia.app import setup
 
-    keys = params.get("keys")
-    return setup.save_news(
-        _config_path(params).parent,
-        _clean(params.get("region")),
-        [str(k) for k in keys] if isinstance(keys, list) else None,
-    )
+    root = _config_path(params).parent
+    return {"path": str(root), "folders": setup.vault_folders(root)}
+
+
+def action_open_folder(params: dict[str, Any]) -> dict[str, Any]:
+    """只打开知识库里面的文件夹：页面传名字，路径由这里算（F26-15）。"""
+    from eia.app import setup
+
+    target = setup.folder_path(_config_path(params).parent, _clean(params.get("name")))
+    setup.open_folder(target)
+    return {"opened": str(target)}
 
 
 def action_setup_schedule(params: dict[str, Any]) -> dict[str, Any]:
@@ -1252,21 +1328,13 @@ def action_setup_schedule(params: dict[str, Any]) -> dict[str, Any]:
 
 
 def action_setup_import(params: dict[str, Any]) -> dict[str, Any]:
-    """导入一个导出包：认出是哪家再导入；认不出就说清楚，不导入。"""
+    """导入一个导出包：认出是哪家再导入，返回个数；认不出就说清楚，不导入。"""
     from eia.app import setup
 
     path = Path(_clean(params.get("path")).strip('"'))
     if not path.is_file():
         raise ValueError(tr("找不到这个文件：{path}", path=path))
-    platform = setup.detect_platform(path)
-    if platform is None:
-        return {
-            "error": tr(
-                "{name} 看不出是 ChatGPT、Claude 还是 Gemini 的导出包，没有导入", name=path.name
-            )
-        }
-    result = run_cli("import", platform, str(path), "--vault", _vault(params))
-    return {"platform": setup.PLATFORMS[platform], **result}
+    return setup.import_export(Path(_vault(params)), path)
 
 
 ACTIONS = {

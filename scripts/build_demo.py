@@ -981,6 +981,8 @@ def capture(root: Path, c: Content) -> dict[str, Any]:
         "interests_layers_get",
         "db_status",
         "llm_show",
+        "sources_get",
+        "vault_folders",
     ]
     out: dict[str, Any] = {name: server.ACTIONS[name](dict(params)) for name in plain}
     out["chats_dump"] = server.ACTIONS["chats_dump"]({**params, "only_me": True})

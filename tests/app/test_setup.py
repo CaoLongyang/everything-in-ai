@@ -23,7 +23,7 @@ import yaml
 from eia.app import server, setup, shortcut
 from eia.headlines.catalog import load_catalog
 from eia.headlines.config import load_headlines_config
-from eia.headlines.regions import guess_region
+from eia.headlines.regions import REGION_BY_CODE, guess_region
 from eia.llm.config import load_llm_config
 from eia.schema.validate import validate_vault
 from eia.schema.vault import CONFIG_NAME, init_vault
@@ -247,26 +247,26 @@ def test_F26_04_pull_only_when_asked() -> None:
 # ---------- F26-05 地区和新闻源 ----------
 
 
+def _post_action(base: str, action: str, params: dict[str, Any]) -> Any:
+    body = json.dumps({"action": action, "params": params}).encode()
+    return _post(base + "/api", body, "tok")
+
+
 def test_F26_05_region_and_sources(vault: Path) -> None:
     assert guess_region("Asia/Shanghai").code == "CN"
     assert guess_region("Australia/Perth").code == "AU"
     assert guess_region("Africa/Nairobi").code == ""
-    setup.set_timezone(vault, "Asia/Kuala_Lumpur")
-    options = setup.news_options(vault, "Asia/Kuala_Lumpur")
-    assert options["region"] == "MY" and options["using"] is None
-    my_defaults = options["defaults"]["MY"]
-    assert "https://www.malaymail.com/feed/rss/malaysia" in my_defaults
-    assert "hotlist:zhihu" in options["defaults"]["CN"] and "hotlist:zhihu" not in my_defaults
-    saved = setup.save_news(vault, "MY", my_defaults[:3] + ["https://not.in.catalog/rss"])
-    assert saved["feeds"] == 3 and saved["country"] == "MY"
     _, groups = load_catalog()
-    catalog = [s.config for g in groups for s in g.sources]
+    keys = {g.name: {setup.short_key(s.config) for s in g.sources} for g in groups}
+    my = set(setup.default_keys(REGION_BY_CODE["MY"]))
+    for name in (*setup.DEFAULT_GROUPS, "马来西亚"):
+        assert keys[name] <= my, name
+    for name in ("基督教", "体育·足球", "跑步", "游戏", "财经", "开发者", "中文热榜", "新加坡"):
+        assert not keys[name] & my, name  # 默认不开的组
+    assert "hotlist:zhihu" in setup.default_keys(REGION_BY_CODE["CN"])
+    saved = setup.save_news(vault, "MY", sorted(my)[:3] + ["https://not.in.catalog/rss"])
+    assert saved["feeds"] == 3 and saved["country"] == "MY"
     section = _config(vault)["headlines"]
-    assert all(feed in catalog for feed in section["feeds"])
-    assert section["interest_search"]["country"] == "MY"
-    assert setup.news_options(vault)["using"] == sorted(my_defaults[:3])
-    load_headlines_config(vault)  # 写出来的配置能用
-
     section["min_sources"] = 4  # 页面不管的设置保留
     (vault / CONFIG_NAME).write_text(
         yaml.safe_dump({**_config(vault), "headlines": section}), encoding="utf-8"
@@ -278,6 +278,38 @@ def test_F26_05_region_and_sources(vault: Path) -> None:
         setup.save_news(vault, "XX")
     with pytest.raises(setup.SetupError, match="至少选一个"):
         setup.save_news(vault, "MY", [])
+
+
+def test_F26_05_new_vault_gets_default_sources(tmp_path: Path) -> None:
+    created = server.ACTIONS["setup_vault"](
+        {"path": str(tmp_path / "new"), "timezone": "Asia/Kuala_Lumpur"}
+    )
+    root = Path(created["path"])
+    assert created["created"] and created["news"]["country"] == "MY"
+    config = _config(root)
+    assert config["timezone"] == "Asia/Kuala_Lumpur"
+    _, groups = load_catalog()
+    catalog = [s.config for g in groups for s in g.sources]
+    assert all(feed in catalog for feed in config["headlines"]["feeds"])
+    assert config["headlines"]["interest_search"]["country"] == "MY"
+    load_headlines_config(root)  # 写出来的配置能用
+    assert not validate_vault(root).errors
+
+    # 已经有 headlines 段的：一个字不改（再选一次同一个知识库、时区没变）
+    before = (root / CONFIG_NAME).read_bytes()
+    again = server.ACTIONS["setup_vault"]({"path": str(root), "timezone": "Asia/Kuala_Lumpur"})
+    assert not again["created"] and again["news"] is None
+    assert (root / CONFIG_NAME).read_bytes() == before
+    assert setup.apply_default_news(root) is None
+    assert (root / CONFIG_NAME).read_bytes() == before
+
+    # 已有知识库、没有 headlines 段：打开时不自动写，点了「用推荐的一组」才写
+    old = tmp_path / "old"
+    init_vault(old)
+    server.ACTIONS["setup_vault"]({"path": str(old), "timezone": "Asia/Shanghai"})
+    assert "headlines" not in _config(old) and _config(old)["timezone"] == "Asia/Shanghai"
+    assert server.ACTIONS["sources_defaults"]({"vault": str(old)})["news"]["country"] == "CN"
+    assert "hotlist:zhihu" in {setup.short_key(f) for f in _config(old)["headlines"]["feeds"]}
 
 
 # ---------- F26-06 定时 ----------
@@ -313,7 +345,14 @@ def _zip(path: Path, files: dict[str, Any]) -> Path:
     return path
 
 
+def _upload(base: str, root: Path, path: Path) -> Any:
+    query = f"name={path.name}&vault={urllib.request.quote(str(root))}"
+    return _post(f"{base}/upload?{query}", path.read_bytes(), "tok", "application/zip")
+
+
 def test_F26_07_detect_and_import(running: tuple[str, Path], tmp_path: Path) -> None:
+    from tests.chat.conftest import claude_conversation, conversation
+
     chatgpt = _zip(tmp_path / "a.zip", {"conversations.json": [{"title": "t", "mapping": {}}]})
     claude = _zip(tmp_path / "b.zip", {"conversations.json": [{"uuid": "1", "chat_messages": []}]})
     gemini = _zip(tmp_path / "c.zip", {"0001_x.json": {"id": "1", "messages": []}})
@@ -331,15 +370,94 @@ def test_F26_07_detect_and_import(running: tuple[str, Path], tmp_path: Path) -> 
     assert setup.recent_zips(tmp_path / "missing") == []
 
     base, root = running
-    body = json.dumps(
-        {"action": "setup_import", "params": {"vault": str(root), "path": str(other)}}
-    )
-    assert "看不出" in _post(base + "/api", body.encode(), "tok")["error"]
-    url = f"{base}/upload?name=a.zip&vault={urllib.request.quote(str(root))}"
-    reply = _post(url, chatgpt.read_bytes(), "tok", "application/zip")
-    assert reply["platform"] == "ChatGPT" and "command" in reply
-    assert not list(root.rglob("a.zip"))  # 导出包没留在知识库里
+    before = sorted(p.name for p in root.rglob("*"))
+    reply = _post_action(base, "setup_import", {"vault": str(root), "path": str(other)})
+    assert "看不出" in reply["error"]
+    assert sorted(p.name for p in root.rglob("*")) == before  # 认不出就不导入
+
+    exports = tmp_path / "exports"
+    exports.mkdir()
+    gpt_chats = [
+        conversation("g1", [("user", "虚构的问题一"), ("assistant", "回答")]),
+        conversation("g2", [("user", "虚构的问题二"), ("assistant", "回答")]),
+    ]
+    gpt = _zip(exports / "chatgpt.zip", {"conversations.json": gpt_chats})
+    claude_chats = [claude_conversation("k1", [("human", "你好"), ("assistant", "嗨")])]
+    cla = _zip(exports / "claude.zip", {"conversations.json": claude_chats})
+    # 连着拖两个包：各自有结果
+    first, second = _upload(base, root, gpt), _upload(base, root, cla)
+    assert first["platform"] == "ChatGPT" and (first["total"], first["created"]) == (2, 2)
+    assert first["updated"] == 0 and first["skipped"] == 0
+    assert second["platform"] == "Claude" and second["created"] == 1
+    again = _upload(base, root, gpt)
+    assert again["created"] == 0 and again["unchanged"] == 2  # 重复导入不重复
+    assert len(list((root / "chats").rglob("*.md"))) == 3
+    assert not list(root.rglob("*.zip"))  # 导出包没留在知识库里
     assert "zip" in _post(f"{base}/upload?name=a.txt", b"x", "tok", "text/plain")["error"]
+
+
+# ---------- F26-11 开始使用 5 步 ----------
+
+
+def test_F26_11_five_steps(tmp_path: Path) -> None:
+    import re
+
+    page = server.PAGE.read_text(encoding="utf-8")
+    steps = re.search(r"const SETUP_STEPS = \[(.*?)\];", page)
+    assert steps
+    names = re.findall(r'tr\("([^"]+)"\)', steps.group(1))
+    assert names == ["知识库放在哪", "导入对话", "用哪个 AI", "向量模型", "每天自动跑"]
+    first_step = page[page.index("function setupVault") : page.index("async function setupImport")]
+    assert "setupTz" in first_step  # 时区在第 1 步
+    # 全部跳过：只做第 1 步（知识库 + 时区），其他都不配
+    created = server.ACTIONS["setup_vault"](
+        {"path": str(tmp_path / "skip"), "timezone": "Europe/Berlin"}
+    )
+    root = Path(created["path"])
+    assert _config(root)["timezone"] == "Europe/Berlin"
+    assert not validate_vault(root).errors
+
+
+# ---------- F26-14 选文件夹用系统的窗口 ----------
+
+
+def test_F26_14_pick_folder(tmp_path: Path) -> None:
+    def done(out: bytes, code: int = 0) -> Any:
+        return lambda start: subprocess.CompletedProcess([start], code, out, b"")
+
+    chosen = tmp_path / "我的知识库"
+    assert setup.pick_folder("", done(str(chosen).encode("utf-8"))) == {"path": str(chosen)}
+    assert setup.pick_folder("", done(b"")) == {"path": ""}  # 点了取消
+    assert setup.pick_folder("", done(b"", 3)) == {"fallback": True}  # 没有 tkinter
+
+    def broken(start: str) -> Any:
+        raise OSError("没有图形界面")
+
+    assert setup.pick_folder("", broken) == {"fallback": True}
+    assert "-topmost" in setup.PICKER_SCRIPT and "askdirectory" in setup.PICKER_SCRIPT
+
+
+# ---------- F26-15 只打开知识库里面的文件夹 ----------
+
+
+def test_F26_15_open_only_inside_vault(vault: Path, tmp_path: Path) -> None:
+    opened: list[list[str]] = []
+    names = [f["name"] for f in setup.vault_folders(vault)]
+    assert names[0] == "vault" and "chats" in names and "profile" in names
+    assert setup.folder_path(vault, "vault") == vault.resolve()
+    target = setup.folder_path(vault, "chats")
+    assert target == (vault / "chats").resolve()
+    setup.open_folder(target, opened.append)
+    assert opened and opened[0][-1] == str(target)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    for bad in (str(outside), "..", "../outside", "chats/../..", ""):
+        with pytest.raises(setup.SetupError, match="只能打开知识库里面"):
+            setup.folder_path(vault, bad)
+    reply = server.ACTIONS["vault_folders"]({"vault": str(vault)})
+    assert reply["path"] == str(vault)
+    with pytest.raises(ValueError, match="只能打开知识库里面"):
+        server.ACTIONS["open_folder"]({"vault": str(vault), "name": str(outside)})
 
 
 # ---------- F26-08 安装脚本、桌面上的 eia ----------

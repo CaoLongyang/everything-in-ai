@@ -229,7 +229,19 @@ details.hl-group > summary.gh:hover h4 { color: var(--accent); }
 .setup-dots { display: flex; gap: 6px; margin: 4px 0 6px; }
 .setup-dots span { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--faint); display: grid; place-items: center; font: 12px var(--mono); color: var(--muted); }
 .setup-dots span.now { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-.setup-dots span.done { background: var(--soft); border-color: var(--soft); color: var(--good); }
+.setup-dots span.done { background: var(--soft); border-color: var(--soft); color: var(--good); cursor: pointer; }
+.setup-dots span.done:hover { border-color: var(--good); }
+.setup-tz { margin-top: 10px; }
+.setup-results .out { margin-top: 6px; }
+.src-group { margin-bottom: 4px; }
+.src-group .bubbles { margin: 4px 0 6px; }
+.src-rec { background: var(--soft); border-radius: 6px; padding: 10px 12px; margin: 10px 0; }
+.src-rec .tb { margin: 6px 12px 0 0; }
+.src-found { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin-top: 8px; }
+.src-found ul { margin: 6px 0; padding-left: 20px; }
+.where { display: grid; grid-template-columns: 110px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line2); font-size: 13.5px; }
+.where code { word-break: break-all; color: var(--muted); }
+.where button { padding: 2px 8px; font-size: 12.5px; }
 .setup-actions { margin-top: 14px; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 10px 0; }
 .choice { text-align: left; border: 1.4px solid var(--line); background: var(--panel); border-radius: 4px; padding: 10px 12px; cursor: pointer; color: var(--ink); white-space: normal; }
@@ -463,6 +475,7 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
     <div id="today">
       <div class="banner" id="nextStep" hidden></div>
       <div class="page-head"><h1>今天值得看的</h1><div class="meta" id="todayMeta"></div></div>
+      <div class="banner" id="newsSetup" hidden></div>
       <div class="cols">
         <div>
           <div class="block">
@@ -702,6 +715,10 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
             <div data-out="schedule_run_now"></div>
             <div data-out="schedule_status"></div>
           </div>
+          <div class="card">
+            <h2>新闻源</h2>
+            <div id="srcBox"><div class="empty">加载中……</div></div>
+          </div>
         </div>
         <div class="sub" id="manage-interests">
           <div class="card">
@@ -777,6 +794,11 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
     </div>
         </div>
         <div class="sub" id="manage-settings">
+    <div class="card">
+      <h2>文件存在哪</h2>
+      <p class="hint">所有东西都在知识库这个文件夹里，都是普通的 Markdown 文件。</p>
+      <div id="whereBox"><div class="empty">加载中……</div></div>
+    </div>
     <div class="card" id="cfgStatus"><div class="empty">加载中……</div></div>
 
     <div class="card">
@@ -817,24 +839,16 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
     </div>
 
     <div class="card">
-      <h2>新闻源</h2>
-      <p class="hint">勾上的才会抓。同一个媒体（或同一个平台）的多个源只算一家；Google 搜索按每篇报道的真实媒体算。下面的推荐源都实测过。</p>
+      <h2>新闻雷达</h2>
       <label class="check"><input type="checkbox" id="hlOn"> 启用新闻雷达</label>
       <div class="isearch">
         <label class="check"><input type="checkbox" id="isOn"> 按我的兴趣清单自动搜 Google News（每条兴趣搜一次；<b>兴趣关键词会发给 Google</b>）</label>
         <div class="row">
           <label>中文关键词用<select id="isLang"><option value="zh-CN">简体中文</option><option value="zh-TW">繁体中文</option></select></label>
-          <label>地区<input type="text" id="isCountry" placeholder="MY" maxlength="2" style="width:60px" spellcheck="false"></label>
-          <span class="hint">英文关键词自动用英文搜。地区用两个字母：MY 马来西亚、SG 新加坡、CN 中国、US 美国。</span>
+          <span class="hint">英文关键词自动用英文搜。搜哪个地区、开哪些新闻源，在「管理 → 新闻雷达 → 新闻源」里改。</span>
         </div>
       </div>
-      <div id="feedList"></div>
-      <div class="row">
-        <select id="newType"><option value="rss">RSS 源</option><option value="google_news">Google 关键词搜索</option></select>
-        <input type="text" id="newPub" placeholder="媒体名，例如 Reuters 中文" style="flex:0 1 200px">
-        <input type="text" id="newUrl" placeholder="RSS 地址 https://..." spellcheck="false">
-        <button id="addFeed">添加</button>
-      </div>
+      <div class="row"><button class="link" id="gotoSources">去管新闻源 →</button></div>
     </div>
 
     <div class="card">
@@ -1121,6 +1135,16 @@ async function refreshHome() {
     $("#bannerX").addEventListener("click", () => { store("eia.hideBanner", String(now)); banner.hidden = true; });
   }
   drawVault(r);
+  const noNews = ready && !r.headlines;  // 已有知识库、还没配新闻源：点了才写（作者 2026-12-02 定）
+  $("#newsSetup").hidden = !noNews;
+  if (noNews) {
+    $("#newsSetup").innerHTML = `<b>${tr("还没配新闻源")}</b><span class="hint" style="margin:0">${tr("用一组推荐的：国际新闻、科技、AI、科学，加上你所在地区的。以后在「管理 → 新闻雷达」里能改。")}</span><button class="primary" id="newsDefaults">${tr("用推荐的一组")}</button>`;
+    $("#newsDefaults").addEventListener("click", async (e) => {
+      const x = await api("sources_defaults");
+      if (x.error) { e.target.textContent = x.error; return; }
+      refreshHome();
+    });
+  }
   if (fresh) return;
   const d = new Date();
   $("#todayMeta").textContent = `${d.toLocaleDateString(LANG === "zh" ? "zh-CN" : "en-US", { month: "long", day: "numeric", weekday: "long" })} ${tr("· 知识库里有 {0} 个对话", chats)}`;
@@ -1316,7 +1340,7 @@ function drawVault(r) {
   if (r.error) { box.innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
   if (!r.is_vault) { box.innerHTML = `<div class="empty warn">${tr("这个文件夹还不是知识库（里面没有 config.yaml）。可以用下面的「新建」。")}</div>`; return; }
   const llm = r.llm ? stat(tr("AI 服务"), esc(r.llm.text.split(" · ").pop()), r.llm.key ? tr("已设置好") : tr("还没填 key"), r.llm.key ? "" : "warn") : stat(tr("AI 服务"), tr("还没设置"), tr("到「设置」里选一个"), "warn");
-  const hl = r.headlines ? stat(tr("新闻雷达"), `${r.headlines.feeds} ${tr("个源")}`, `${r.headlines.publishers} ${tr("家媒体")}`) : stat(tr("新闻雷达"), tr("还没设置"), tr("到「设置」里打开"), "warn");
+  const hl = r.headlines ? stat(tr("新闻雷达"), `${r.headlines.feeds} ${tr("个源")}`, `${r.headlines.publishers} ${tr("家媒体")}`) : stat(tr("新闻雷达"), tr("还没设置"), tr("到「管理 → 新闻雷达」里打开"), "warn");
   box.innerHTML = stat(tr("对话"), r.counts.chats, tr("chats 文件夹")) + stat(tr("大事"), r.counts.headlines, tr("inbox/headlines 文件夹")) + llm + hl;
 }
 
@@ -1822,7 +1846,7 @@ $("#calibrateBtn").addEventListener("click", async () => {
 });
 
 // ---------- 设置 ----------
-let cfg = null, feeds = [];
+let cfg = null;
 
 function statusLine(ok, text) { return `<div class="status-line"><b class="${ok ? "ok" : "warn"}">${ok ? "✓" : "!"}</b> ${text}</div>`; }
 
@@ -1858,36 +1882,15 @@ async function loadSettings() {
   $("#embModel").value = e ? e.model || "" : "bge-m3"; $("#embBase").value = e ? e.api_base || "" : "http://127.0.0.1:11434/v1";
   $("#hlOn").checked = !!r.headlines;
   $("#hlMin").value = h.min_sources || 3; $("#hlWindow").value = h.window_hours || 36; $("#hlSim").value = h.similarity ?? "";
-  const current = r.current_feeds.map((f) => ({ ...f, group: tr("正在用"), note: "", on: true }));
-  const extra = [];
-  for (const g of r.catalog) for (const s of g.sources) if (!current.some((c) => c.key === s.key)) extra.push({ ...s, group: g.name, note: g.note, on: false });
-  feeds = [...current, ...extra];
   const is = h.interest_search || {};
-  $("#isOn").checked = !!is.enabled; $("#isLang").value = is.lang || "zh-CN"; $("#isCountry").value = is.country || "MY";
-  drawFeeds(); syncForms(); keyState(); loadOllama();
-}
-
-const KIND = { rss: "RSS", hackernews: "Hacker News", google_news: tr("Google 搜索"), hotlist: tr("热榜") };
-function drawFeeds() {
-  let group = null, html = "";
-  feeds.forEach((f, i) => {
-    if (f.group !== group) {
-      group = f.group;
-      const n = feeds.filter((x) => x.group === group).length;
-      html += `<div class="fgroup">${esc(tr(group))} <span class="hint">${n} ${tr("个")}${f.note ? " · " + esc(f.note) : ""}</span></div>`;
-    }
-    html += `<div class="feed"><input type="checkbox" data-i="${i}" ${f.on ? "checked" : ""}>
-    <b>${esc(f.name)} <span class="chip">${esc(KIND[f.kind] || "?")}</span></b><span class="u">${f.error ? `<span class="bad">${esc(f.error)}</span>` : esc(f.detail)}</span>${f.group === tr("正在用") ? `<button data-del="${i}">${tr("删除")}</button>` : "<span></span>"}</div>`;
-  });
-  $("#feedList").innerHTML = html;
-  $("#feedList").querySelectorAll("input").forEach((c) => c.addEventListener("change", () => (feeds[c.dataset.i].on = c.checked)));
-  $("#feedList").querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => { feeds.splice(+b.dataset.del, 1); drawFeeds(); }));
+  $("#isOn").checked = !!is.enabled; $("#isLang").value = is.lang || "zh-CN";
+  syncForms(); keyState(); loadOllama(); loadWhere();
 }
 
 function syncForms() {
   $("#llmForm").classList.toggle("disabled", !$("#llmOn").checked);
   $("#embForm").classList.toggle("disabled", !$("#embOn").checked);
-  $("#feedList").classList.toggle("disabled", !$("#hlOn").checked);
+  $(".isearch").classList.toggle("disabled", !$("#hlOn").checked);
 }
 
 function keyState() {
@@ -1910,8 +1913,8 @@ function formPayload() {
     llm: { enabled: $("#llmOn").checked, no_thinking: $("#llmNoThinking").checked, provider: $("#llmProvider").value, model: $("#llmModel").value, api_base: $("#llmBase").value, api_key_env: $("#llmKeyEnv").value,
       embed: { enabled: embedOn, model: $("#embModel").value, api_base: $("#embBase").value } },
     headlines: { enabled: $("#hlOn").checked, min_sources: $("#hlMin").value, window_hours: $("#hlWindow").value, similarity: $("#hlSim").value,
-      cluster: embedOn ? "embed" : "lexical", feeds: feeds.filter((f) => f.on).map((f) => f.src),
-      interest_search: { enabled: $("#isOn").checked, lang: $("#isLang").value, country: $("#isCountry").value } },
+      cluster: embedOn ? "embed" : "lexical",
+      interest_search: { enabled: $("#isOn").checked, lang: $("#isLang").value } },
   };
 }
 
@@ -1946,26 +1949,7 @@ $("#saveKey").addEventListener("click", async () => {
   $("#keyState").innerHTML += r.gitignored ? tr("（.env 已被 .gitignore 排除，不会进 Git）") : `<span class="bad">${tr("注意：.gitignore 里没有 .env")}</span>`;
   loadSettings();
 });
-function syncNewType() {
-  const rss = $("#newType").value === "rss";
-  $("#newPub").style.display = rss ? "" : "none";
-  $("#newUrl").placeholder = rss ? tr("RSS 地址 https://...") : tr("搜索关键词，例如 Malaysia car insurance");
-}
-$("#newType").addEventListener("change", syncNewType);
-$("#addFeed").addEventListener("click", () => {
-  const rss = $("#newType").value === "rss", publisher = $("#newPub").value.trim(), value = $("#newUrl").value.trim();
-  let f;
-  if (rss) {
-    if (!publisher || !/^https?:\/\//.test(value)) { alert(tr("请填写媒体名和 http(s) 开头的 RSS 地址")); return; }
-    f = { src: { publisher, url: value }, name: publisher, kind: "rss", detail: value };
-  } else {
-    if (!value) { alert(tr("请填写要搜的关键词")); return; }
-    const src = { type: "google_news", query: value, lang: /[㐀-鿿]/.test(value) ? $("#isLang").value : "en", country: $("#isCountry").value.trim().toUpperCase() || "US" };
-    f = { src, name: "Google News" + tr("：") + value, kind: "google_news", detail: value };
-  }
-  feeds.unshift({ ...f, key: JSON.stringify(f.src), group: tr("正在用"), note: "", error: "", on: true });
-  $("#newPub").value = ""; $("#newUrl").value = ""; $("#hlOn").checked = true; syncForms(); drawFeeds();
-});
+$("#gotoSources").addEventListener("click", () => showManage("news"));
 $("#saveRaw").addEventListener("click", async () => {
   const r = await api("config_save_raw", { text: $("#cfgText").value });
   if (saved($("#rawResult"), r)) { loadSettings(); refreshHome(); }
@@ -2070,18 +2054,79 @@ document.addEventListener("click", async (e) => {
   e.target.textContent = r.error ? tr("没写成：") + r.error : r.skipped ? tr("跳过：") + r.skipped : `${tr("已")}${r.created ? tr("新建") : tr("更新")} ${r.path}`;
 });
 
-// ---------- 开始使用（docs/specs/onboarding.md 第 4 节） ----------
-const SETUP_STEPS = [tr("知识库放在哪"), tr("时区"), tr("用哪个 AI"), tr("向量模型"), tr("关心哪里的新闻"), tr("每天自动跑"), tr("导入对话")];
-let setupState = null, setupStep = 0, setupAi = "", pullTimer = 0, setupStarted = false;
+// ---------- 设置：文件存在哪（onboarding.delta-reorder.md 第 7 节） ----------
+async function loadWhere() {
+  const box = $("#whereBox");
+  const r = await api("vault_folders");
+  if (r.error) { box.innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
+  box.innerHTML = r.folders.map((f) => `<div class="where"><b>${esc(f.label)}</b><code>${esc(f.path)}</code>${f.exists ? `<button data-open="${esc(f.name)}">${f.name === "vault" ? tr("打开文件夹") : tr("打开")}</button>` : `<span class="hint" style="margin:0">${tr("还没有")}</span>`}</div>`).join("")
+    + `<div class="row"><button class="link" id="whereSwitch">${tr("换一个知识库")}</button><span class="hint" id="whereOut"></span></div>`;
+  box.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", async () => {
+    const x = await api("open_folder", { name: b.dataset.open });
+    $("#whereOut").textContent = x.error || "";
+  }));
+  $("#whereSwitch").addEventListener("click", () => showManage("vault"));
+}
+
+// ---------- 管理 → 新闻雷达 → 新闻源（onboarding.delta-reorder.md 第 4、5 节） ----------
+async function loadSources() {
+  const box = $("#srcBox");
+  const r = await api("sources_get");
+  if (r.error) { box.innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
+  if (!r.enabled) {
+    box.innerHTML = `<p class="hint">${tr("还没配新闻源。可以先用一组推荐的：国际新闻、科技、AI、科学，加上你所在地区的。")}</p>
+      <div class="row"><button class="primary" id="srcDefaults">${tr("用推荐的一组")}</button></div><div id="srcOut"></div>`;
+    $("#srcDefaults").addEventListener("click", async () => { const x = await api("sources_defaults"); if (x.error) return srcSay(x.error); loadSources(); refreshHome(); });
+    return;
+  }
+  const rec = r.recommended.length ? `<div class="src-rec"><b>${tr("根据你的兴趣，推荐开这几组：")}</b><div>${r.recommended.map((g) => `<span class="tb"><button class="bubble sm" data-rec-on="${esc(g.key)}">${tr("开")} ${esc(g.name)}</button><small class="src">${tr("因为「{0}」", esc(g.because))}</small><button class="link" data-rec-x="${esc(g.key)}">${tr("不要")}</button></span>`).join("")}</div></div>` : "";
+  const groups = r.groups.map((g) => `<div class="src-group"><div class="fgroup">${esc(g.name)} <span class="hint">${tr("已开 {0} / 共 {1}", g.on, g.total)}</span></div>${g.note ? `<p class="hint" style="margin:0">${esc(g.note)}</p>` : ""}
+    <div class="bubbles">${g.sources.map((x) => `<button class="bubble sm ${x.on ? "on" : ""}" title="${esc(x.detail)}" data-src="${esc(x.key)}" data-on="${x.on ? 1 : 0}">${esc(x.label)}</button>`).join("")}</div></div>`).join("");
+  const others = r.others.length ? `<div class="fgroup">${tr("自己加的")}</div>${r.others.map((o) => `<div class="where"><b>${esc(o.name)}</b><code>${esc(o.detail)}</code><button data-src="${esc(o.key)}" data-on="1">${tr("删除")}</button></div>`).join("")}` : "";
+  box.innerHTML = rec + `<div class="row"><label>${tr("地区")}<select id="srcRegion">${r.regions.map((x) => `<option value="${esc(x.code)}" ${x.code === r.region ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+      <span class="hint">${tr("按兴趣搜新闻时搜哪里的；改了不会增删已开的源。")}</span></div>
+    <p class="hint">${tr("点一下开或关，马上保存（旧配置备份在 .eia\\config.yaml.bak）。同一家媒体的几个源只算一家。")}</p>${groups}${others}
+    <h4>${tr("自己加一个")}</h4>
+    <div class="row"><input type="text" id="srcUrl" placeholder="${tr("网站地址或 RSS 地址，例如 theverge.com")}" spellcheck="false"><button id="srcFind">${tr("找一找")}</button></div>
+    <div class="row"><input type="text" id="srcQuery" placeholder="${tr("或者按关键词搜 Google News，例如 Malaysia car insurance")}" spellcheck="false"><button id="srcAddQuery">${tr("加上")}</button></div>
+    <div id="srcOut"></div>`;
+  const after = async (x) => { if (x.error) return srcSay(x.error); loadSources(); };
+  box.querySelectorAll("[data-src]").forEach((b) => b.addEventListener("click", async () => after(await api("sources_toggle", { key: b.dataset.src, on: b.dataset.on !== "1" }))));
+  box.querySelectorAll("[data-rec-on]").forEach((b) => b.addEventListener("click", async () => after(await api("sources_toggle", { group: b.dataset.recOn, on: true }))));
+  box.querySelectorAll("[data-rec-x]").forEach((b) => b.addEventListener("click", async () => after(await api("sources_dismiss", { group: b.dataset.recX }))));
+  $("#srcRegion").addEventListener("change", async (e) => after(await api("sources_region", { region: e.target.value })));
+  $("#srcAddQuery").addEventListener("click", async () => after(await api("sources_add", { query: $("#srcQuery").value })));
+  const find = async () => {
+    srcSay(tr("正在找……"), true);
+    const f = await api("sources_discover", { url: $("#srcUrl").value });
+    if (f.error) return srcSay(f.error);
+    $("#srcOut").innerHTML = `<div class="src-found"><b>${tr("找到了：{0}，最近 {1} 篇", esc(f.title), f.count)}</b><div class="hint" style="margin:0">${esc(f.url)}</div>
+      <ul>${f.titles.map((t) => `<li>${esc(t)}</li>`).join("")}</ul><div class="row"><button class="primary" id="srcAdd">${tr("加上")}</button></div></div>`;
+    $("#srcAdd").addEventListener("click", async () => after(await api("sources_add", { url: f.url, publisher: f.title })));
+  };
+  $("#srcFind").addEventListener("click", find);
+  $("#srcUrl").addEventListener("keydown", (e) => { if (e.key === "Enter") find(); });
+}
+function srcSay(text, ok = false) { $("#srcOut").innerHTML = `<div class="out ${ok ? "good" : "fail"}"><pre>${esc(text)}</pre></div>`; }
+
+// ---------- 开始使用（docs/specs/onboarding.md 第 4 节，onboarding.delta-reorder.md 第 1 节改成 5 步） ----------
+const SETUP_STEPS = [tr("知识库放在哪"), tr("导入对话"), tr("用哪个 AI"), tr("向量模型"), tr("每天自动跑")];
+// 浏览器插件的安装说明（以后上架了换成商店链接）
+const PLUGIN_URL = LANG === "en"
+  ? "https://github.com/CaoLongyang/everything-in-ai/blob/main/README.en.md#sync-chatgpt-claude-and-gemini-daily-browser-extension"
+  : "https://github.com/CaoLongyang/everything-in-ai#%E6%AF%8F%E5%A4%A9%E8%87%AA%E5%8A%A8%E5%90%8C%E6%AD%A5-chatgptclaudegemini%E6%B5%8F%E8%A7%88%E5%99%A8%E6%8F%92%E4%BB%B6";
+let setupState = null, setupStep = 0, setupAi = "", pullTimer = 0, setupStarted = false, setupImported = 0;
 
 function setupShell(body, actions) {
-  const dots = SETUP_STEPS.map((name, i) => `<span class="${i < setupStep ? "done" : i === setupStep ? "now" : ""}" title="${esc(name)}">${i < setupStep ? "✓" : i + 1}</span>`).join("");
+  // 做完的步可以点，跳回那一步；还没做到的不能点
+  const dots = SETUP_STEPS.map((name, i) => `<span class="${i < setupStep ? "done" : i === setupStep ? "now" : ""}" title="${esc(name)}"${i < setupStep ? ` data-goto-step="${i}"` : ""}>${i < setupStep ? "✓" : i + 1}</span>`).join("");
   $("#setupBox").innerHTML = `<div class="setup-dots">${dots}</div>
     <h3>${setupStep + 1}. ${esc(SETUP_STEPS[setupStep])}</h3>${body}
     <div class="row setup-actions">${actions}${setupStep > 0 ? `<button class="link" id="setupBack">${tr("上一步")}</button>` : ""}</div>
     <div id="setupOut"></div>`;
   const back = $("#setupBack");
   if (back) back.addEventListener("click", () => goSetup(setupStep - 1));
+  document.querySelectorAll("#setupBox [data-goto-step]").forEach((d) => d.addEventListener("click", () => goSetup(+d.dataset.gotoStep)));
 }
 function setupSay(text, ok = true) { $("#setupOut").innerHTML = `<div class="out ${ok ? "good" : "fail"}"><pre>${esc(text)}</pre></div>`; }
 async function setupCall(action, params = {}) {
@@ -2094,24 +2139,34 @@ function goSetup(step) {
   store("eia.setupStep", String(setupStep));
   clearInterval(pullTimer);
   if (setupStep >= SETUP_STEPS.length) return setupDone();
-  [setupVault, setupTimezone, setupAI, setupEmbed, setupNews, setupSchedule, setupImport][setupStep]();
+  [setupVault, setupImport, setupAI, setupEmbed, setupSchedule][setupStep]();
 }
 async function startSetup() {
   setupState = await api("setup_state");
   if (setupState.error) { $("#setupBox").innerHTML = `<div class="empty">${esc(setupState.error)}</div>`; return; }
-  const saved = parseInt(store("eia.setupStep") || "0", 10);
-  goSetup(setupState.vault ? (Number.isFinite(saved) ? saved : 1) : 0);
+  const saved = parseInt(store("eia.setupStep") || "1", 10);
+  goSetup(setupState.vault ? (Number.isFinite(saved) && saved < SETUP_STEPS.length ? Math.max(saved, 1) : 1) : 0);
 }
 
 function setupVault() {
   const current = $("#vault").value.trim() || setupState.default_vault;
+  let zone = (setupState.vault && setupState.vault.timezone) || setupState.timezone;
   setupShell(`<p class="hint">${tr("所有东西都放在这个文件夹里，是一堆普通的 Markdown 文件，Obsidian、记事本都能打开。已经有知识库就选它。")}</p>
     <div class="row"><input type="text" id="setupPath" value="${esc(current)}" spellcheck="false" style="flex:1 1 320px"></div>
-    <div class="row"><button class="link" id="setupBrowse">${tr("换一个文件夹")}</button></div><div id="setupFolders"></div>`,
+    <div class="row"><button class="link" id="setupBrowse">${tr("换一个文件夹")}</button></div><div id="setupFolders"></div>
+    <p class="hint setup-tz">${tr("时区：")}<b id="setupTzName">${esc(zone)}</b> <button class="link" id="setupTzEdit">${tr("（改）")}</button> ${tr("文件名里的日期、每天几点跑都按它算，导入之前要定好。")}</p>
+    <div class="row" id="setupTzRow" hidden><select id="setupTz">${setupState.timezones.map((z) => `<option ${z === zone ? "selected" : ""}>${esc(z)}</option>`).join("")}</select></div>`,
     `<button class="primary" id="setupOk">${tr("用这个文件夹")}</button>`);
-  $("#setupBrowse").addEventListener("click", () => browseFolders($("#setupPath").value));
+  $("#setupTzEdit").addEventListener("click", () => { $("#setupTzRow").hidden = false; $("#setupTz").focus(); });
+  $("#setupTz").addEventListener("change", (e) => { zone = e.target.value; $("#setupTzName").textContent = zone; });
+  $("#setupBrowse").addEventListener("click", async () => {
+    // 先用系统自带的选文件夹窗口；弹不出来就用页面里的列表（第 6 节）
+    const picked = window.EIA_DEMO ? { fallback: true } : await api("setup_pick_folder", { path: $("#setupPath").value });
+    if (picked.error || picked.fallback) return browseFolders($("#setupPath").value);
+    if (picked.path) $("#setupPath").value = picked.path;
+  });
   $("#setupOk").addEventListener("click", async () => {
-    const r = await setupCall("setup_vault", { path: $("#setupPath").value });
+    const r = await setupCall("setup_vault", { path: $("#setupPath").value, timezone: zone });
     if (!r) return;
     $("#vault").value = r.path; store("eia.vault", r.path); useVault();
     setupState = await api("setup_state");
@@ -2132,16 +2187,6 @@ async function browseFolders(path) {
     $("#setupPath").value = /eia-vault$/.test(chosen) ? chosen : chosen.replace(/[\\/]$/, "") + sep + "eia-vault";
     $("#setupFolders").innerHTML = "";
   }));
-}
-
-function setupTimezone() {
-  const now = setupState.vault.timezone || setupState.timezone;
-  setupShell(`<p class="hint">${tr("文件名里的日期、每天几点跑都按它算。我们猜你在")} <b>${esc(setupState.timezone)}</b>${tr("。")}</p>
-    <div class="row"><select id="setupTz">${setupState.timezones.map((z) => `<option ${z === now ? "selected" : ""}>${esc(z)}</option>`).join("")}</select></div>`,
-    `<button class="primary" id="setupOk">${tr("下一步")}</button>`);
-  $("#setupOk").addEventListener("click", async () => {
-    if (await setupCall("setup_timezone", { timezone: $("#setupTz").value })) goSetup(2);
-  });
 }
 
 function setupAI() {
@@ -2205,81 +2250,85 @@ async function setupEmbed() {
   drawOllama();
 }
 
-async function setupNews() {
-  const r = await api("setup_news_options");
-  if (r.error) { setupShell(`<div class="empty">${esc(r.error)}</div>`, ""); return; }
-  let region = r.region;
-  const draw = (keys) => {
-    const on = new Set(keys);
-    setupShell(`<p class="hint">${tr("多家媒体都在报的事才算「大事」。地区决定按兴趣搜新闻时搜哪里的，也会勾上那里的本地新闻源。")}</p>
-      <div class="row"><select id="setupRegion">${r.regions.map((x) => `<option value="${esc(x.code)}" ${x.code === region ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>
-      ${r.groups.map((g) => `<details ${g.sources.some((s) => on.has(s.key)) ? "open" : ""}><summary>${esc(g.name)} <span class="hint" style="margin:0">${g.sources.filter((s) => on.has(s.key)).length}/${g.sources.length}</span></summary>
-        ${g.note ? `<p class="hint">${esc(g.note)}</p>` : ""}<div class="checks">${g.sources.map((s) => `<label><input type="checkbox" value="${esc(s.key)}" ${on.has(s.key) ? "checked" : ""}> ${esc(s.label)}</label>`).join("")}</div></details>`).join("")}`,
-      `<button class="primary" id="setupOk">${tr("保存")}</button><button class="link" id="setupSkip">${tr("先跳过")}</button>`);
-    $("#setupRegion").addEventListener("change", (e) => { region = e.target.value; draw(r.defaults[region] || []); });
-    $("#setupSkip").addEventListener("click", () => goSetup(5));
-    $("#setupOk").addEventListener("click", async () => {
-      const chosen = [...document.querySelectorAll("#setupBox .checks input:checked")].map((x) => x.value);
-      if (await setupCall("setup_news", { region, keys: chosen })) goSetup(5);
-    });
-  };
-  draw(r.using || r.defaults[region] || []);
-}
-
 function setupSchedule() {
   const win = setupState.platform === "win32";
   setupShell(win ? `<p class="hint">${tr("每天早上 8:00 在后台抓一次新闻、按兴趣挑一遍、更新看板，不弹窗口。错过的时间开机后补跑。")}</p>`
     : `<p class="hint">${tr("这个系统还不能自动登记。点「看看怎么设」，把显示的那一行加进 crontab 就行。")}</p>`,
     `<button class="primary" id="setupOk">${win ? tr("每天 8:00 自动跑") : tr("看看怎么设")}</button><button class="link" id="setupSkip">${tr("先不用")}</button>`);
-  $("#setupSkip").addEventListener("click", () => goSetup(6));
+  $("#setupSkip").addEventListener("click", () => goSetup(5));
   $("#setupOk").addEventListener("click", async () => {
     const r = await setupCall("setup_schedule");
     if (!r) return;
     if (!r.supported) { setupSay(r.hint); return; }
     const ok = r.exit_code === 0;
     setupSay((r.stdout || "").trim() || (ok ? tr("登记好了") : r.stderr), ok);
-    if (ok) setTimeout(() => goSetup(6), 800);
+    if (ok) setTimeout(() => goSetup(5), 800);
   });
 }
 
 async function setupImport() {
   const r = await api("exports");
-  setupShell(`<p class="hint">${tr("把 ChatGPT、Claude、Gemini 的导出包（zip，不用解压）")}<b>${tr("拖到下面的框里")}</b>${tr("，会自动认出是哪家。\n    还没有导出包：ChatGPT 在「设置 → 数据控制 → 导出数据」，Claude 在「设置 → 隐私 → 导出数据」，收到邮件后下载；Gemini 用浏览器插件导出。")}</p>
-    <div class="drop" id="setupDrop">${tr("把导出包拖到这里，或者")} <label class="link"><input type="file" id="setupFile" accept=".zip" hidden>${tr("选择文件")}</label></div>
-    ${(r.files || []).length ? `<p class="hint">${tr("「下载」文件夹里最近的 zip：")}</p><div class="row">${r.files.map((f) => `<button data-zip="${esc(f.path)}">${esc(f.name)} <span class="chip">${f.mb} MB</span></button>`).join("")}</div>` : ""}`,
-    `<button class="primary" id="setupOk">${tr("完成")}</button>`);
-  const show = (res) => {
-    if (res.error) return setupSay(res.error, false);
-    const ok = res.exit_code === 0;
-    setupSay(`${res.platform}${tr("：")}${(res.stdout || "").trim().split("\n").slice(-3).join("\n")}${res.stderr ? "\n" + res.stderr : ""}`, ok);
+  setupShell(`<p class="hint">${tr("把 ChatGPT、Claude、Gemini 的导出包（zip，不用解压）")}<b>${tr("拖到下面的框里")}</b>${tr("，会自动认出是哪家，可以一次拖几个。\n    还没有导出包：ChatGPT 在「设置 → 数据控制 → 导出数据」，Claude 在「设置 → 隐私 → 导出数据」，收到邮件后下载；Gemini 用浏览器插件导出。")}</p>
+    <div class="drop" id="setupDrop">${tr("把导出包拖到这里，或者")} <label class="link"><input type="file" id="setupFile" accept=".zip" multiple hidden>${tr("选择文件")}</label></div>
+    ${(r.files || []).length ? `<p class="hint">${tr("「下载」文件夹里最近的 zip：")}</p><div class="row">${r.files.map((f) => `<button data-zip="${esc(f.path)}">${esc(f.name)} <span class="chip">${f.mb} MB</span></button>`).join("")}</div>` : ""}
+    <div class="setup-results" id="setupResults"></div>
+    <p class="hint">${tr("不想每次都手动导出？装上 eia 的浏览器插件，它每天自动把更新过的对话同步过来。")} <a href="${PLUGIN_URL}" target="_blank" rel="noopener">${tr("怎么装 →")}</a></p>`,
+    `<button class="primary" id="setupOk">${tr("下一步")}</button><button class="link" id="setupSkip">${tr("先跳过")}</button>`);
+  const results = $("#setupResults");
+  const line = (text) => { const div = document.createElement("div"); div.className = "out"; div.innerHTML = `<pre>${esc(text)}</pre>`; results.appendChild(div); return div; };
+  const show = (div, res) => {
+    if (res.error) { div.className = "out fail"; div.innerHTML = `<pre>${esc(res.error)}</pre>`; return; }
+    setupImported += res.created;
+    div.className = "out good";
+    div.innerHTML = `<pre>${esc(tr("从 {0} 导入了 {1} 个对话（更新 {2} 个，跳过 {3} 个）", res.platform, res.created, res.updated, res.skipped))}</pre>`
+      + (res.detail ? `<details><summary>${tr("技术细节")}</summary><pre>${esc(res.detail)}</pre></details>` : "");
   };
-  document.querySelectorAll("[data-zip]").forEach((b) => b.addEventListener("click", async () => { setupSay(tr("正在导入……")); show(await api("setup_import", { path: b.dataset.zip })); }));
-  const upload = async (file) => {
-    if (!file) return;
-    setupSay(`${tr("正在导入 {0}（{1} MB）……", file.name, (file.size / 1e6).toFixed(1))}`);
-    if (window.EIA_DEMO) return setupSay(window.EIA_DEMO.readonly, false);
-    const url = `/upload?name=${encodeURIComponent(file.name)}&vault=${encodeURIComponent($("#vault").value.trim())}`;
-    try {
-      const res = await fetch(url, { method: "POST", headers: { "X-Playground-Token": TOKEN, "X-Eia-Lang": LANG }, body: file });
-      show(await res.json());
-    } catch (err) { setupSay(`${tr("上传失败：")}${err}`, false); }
-  };
+  document.querySelectorAll("[data-zip]").forEach((b) => b.addEventListener("click", async () => {
+    const div = line(tr("{0}：正在导入……", b.dataset.zip.split(/[\\/]/).pop()));
+    show(div, await api("setup_import", { path: b.dataset.zip }));
+  }));
+  // 用 XMLHttpRequest 才拿得到上传进度（fetch 拿不到）
+  const uploadOne = (file) => new Promise((resolve) => {
+    const div = line(tr("{0}：上传中 {1}%", file.name, 0));
+    if (window.EIA_DEMO) { show(div, { error: window.EIA_DEMO.readonly }); resolve(); return; }
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/upload?name=${encodeURIComponent(file.name)}&vault=${encodeURIComponent($("#vault").value.trim())}`);
+    xhr.setRequestHeader("X-Playground-Token", TOKEN);
+    xhr.setRequestHeader("X-Eia-Lang", LANG);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) div.innerHTML = `<pre>${esc(tr("{0}：上传中 {1}%", file.name, Math.round((e.loaded / e.total) * 100)))}</pre>`; };
+    xhr.upload.onload = () => { div.innerHTML = `<pre>${esc(tr("{0}：正在整理……", file.name))}</pre>`; };
+    xhr.onload = () => {
+      let res;
+      try { res = JSON.parse(xhr.responseText); } catch { res = { error: `${tr("上传失败：")}HTTP ${xhr.status}` }; }
+      show(div, res); resolve();
+    };
+    xhr.onerror = () => { show(div, { error: `${tr("上传失败：")}${tr("连不上 eia，看看它的窗口还开着没有")}` }); resolve(); };
+    xhr.send(file);
+  });
+  const uploadAll = async (files) => { for (const file of files) await uploadOne(file); };  // 一个一个来
   const drop = $("#setupDrop");
   drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
   drop.addEventListener("dragleave", () => drop.classList.remove("over"));
-  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); upload(e.dataTransfer.files[0]); });
-  $("#setupFile").addEventListener("change", (e) => upload(e.target.files[0]));
-  $("#setupOk").addEventListener("click", () => goSetup(7));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); uploadAll([...e.dataTransfer.files]); });
+  $("#setupFile").addEventListener("change", (e) => { uploadAll([...e.target.files]); e.target.value = ""; });
+  $("#setupOk").addEventListener("click", () => goSetup(2));
+  $("#setupSkip").addEventListener("click", () => goSetup(2));
 }
 
 async function setupDone() {
   store("eia.setupDone", "1");
-  $("#setupBox").innerHTML = `<h3>${tr("配好了 ✓")}</h3><p>${tr("正在抓第一批新闻，大约一分钟……")}</p><div id="setupOut"></div>`;
   const st = await api("setup_state");
-  if (st.vault && st.vault.headlines) await api("headlines_run", {});
-  $("#setupBox").innerHTML = `<h3>${tr("配好了 ✓")}</h3><p>${tr("也可以用")} <a href="https://obsidian.md" target="_blank" rel="noopener">Obsidian</a> ${tr("打开这个文件夹：")}<code>${esc($("#vault").value)}</code></p>
+  const chats = st.vault ? st.vault.chats : 0;
+  if (st.vault && st.vault.headlines) {
+    $("#setupBox").innerHTML = `<h3>${tr("配好了 ✓")}</h3><p>${tr("正在抓第一批新闻，大约一分钟……")}</p><div id="setupOut"></div>`;
+    await api("headlines_run", {});
+  }
+  const imported = setupImported ? tr("导入了 {0} 个对话。", setupImported) : chats ? tr("知识库里有 {0} 个对话。", chats) : tr("还没有导入对话，以后在「管理 → 导入对话」里也能导。");
+  $("#setupBox").innerHTML = `<h3>${tr("配好了 ✓")}</h3><p>${imported}</p>
+    <p>${tr("也可以用")} <a href="https://obsidian.md" target="_blank" rel="noopener">Obsidian</a> ${tr("打开这个文件夹：")}<code>${esc($("#vault").value)}</code></p>
     <p class="hint">${tr("接下来可以：到「我」生成你的画像；到「管理」里改任何一步的设置；装浏览器插件每天自动同步对话。")}</p>
-    <div class="row"><button class="primary" id="setupHome">${tr("去看今天的新闻")}</button></div>`;
+    <div class="row">${chats ? `<button class="primary" id="setupFind">${tr("搜一句你说过的话")}</button>` : ""}<button class="${chats ? "" : "primary"}" id="setupHome">${tr("去看今天的新闻")}</button></div>`;
+  if (chats) $("#setupFind").addEventListener("click", () => { refreshHome(); showTab("find", "chats"); });
   $("#setupHome").addEventListener("click", () => refreshHome());
 }
 
@@ -2306,6 +2355,7 @@ function showSub(group, sub) {
   if (key === "find-files" && !allFiles.length) loadFiles();
   if (key === "manage-import") loadExports();
   if (key === "manage-news" && !loaded.sched) { loaded.sched = true; run("schedule_status"); }
+  if (key === "manage-news") loadSources();
   if (key === "manage-interests") loadInterests();
   if (key === "manage-settings") loadSettings();
 }
