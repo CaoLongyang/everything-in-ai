@@ -6,13 +6,12 @@ zip 根目录下每个对话一个 JSON，另有一个汇总报告 JSON。格式
 
 from __future__ import annotations
 
-import datetime as dt
 import json
 import zipfile
 from pathlib import Path
 from typing import Any
 
-from eia.chat.model import Conversation, ExportFormatError, Message, Role
+from eia.chat.model import Conversation, ExportFormatError, Message, Role, parse_export_timestamp
 from eia.i18n import tr
 
 PLATFORM = "gemini"
@@ -21,26 +20,6 @@ _ROLES: dict[str, Role] = {"user": "user", "assistant": "assistant"}
 _REPORT_KEYS = frozenset({"listTotal", "exported"})
 _HINT = "请传入浏览器插件导出的 gemini_chats_YYYY-MM-DD.zip（不用解压）"
 _OLD_FORMAT = "这是旧版插件的导出，没有时间信息，请用新版插件重新导出"
-
-
-def _time(value: Any, where: str) -> dt.datetime:
-    if not isinstance(value, str):
-        raise ExportFormatError(
-            tr(
-                "{where} 应为 ISO 时间字符串，实际是 {__name__}",
-                where=where,
-                __name__=type(value).__name__,
-            )
-        )
-    try:
-        parsed = dt.datetime.fromisoformat(value)
-    except ValueError as exc:
-        raise ExportFormatError(
-            tr("{where} 不是合法的时间：{value}", where=where, value=value)
-        ) from exc
-    if parsed.tzinfo is None:
-        raise ExportFormatError(tr("{where} 缺少时区：{value}", where=where, value=value))
-    return parsed.astimezone(dt.UTC).replace(microsecond=0)
 
 
 def _message(raw: Any, where: str) -> Message | None:
@@ -55,7 +34,7 @@ def _message(raw: Any, where: str) -> Message | None:
     content = raw.get("content")
     if not isinstance(content, str):
         raise ExportFormatError(tr("{where}：content 应为文字", where=where))
-    when = _time(raw["time"], f"{where} time")
+    when = parse_export_timestamp(raw["time"], f"{where} time")
     text = content.strip()
     if role is None or not text:
         return None  # 不认识的说话方、空消息（只发了图片或文件，导出里没有）不导入
@@ -72,8 +51,8 @@ def parse_conversation(raw: dict[str, Any], where: str) -> Conversation:
         raise ExportFormatError(tr("{where}：messages 应为列表", where=where))
     if "createdAt" not in raw and any(isinstance(m, dict) and "blocks" in m for m in raw_messages):
         raise ExportFormatError(_OLD_FORMAT)
-    created = _time(raw.get("createdAt"), f"{where} createdAt")
-    updated = _time(raw.get("updatedAt"), f"{where} updatedAt")
+    created = parse_export_timestamp(raw.get("createdAt"), f"{where} createdAt")
+    updated = parse_export_timestamp(raw.get("updatedAt"), f"{where} updatedAt")
     messages: list[Message] = []
     newest = max(created, updated)
     for index, raw_message in enumerate(raw_messages):

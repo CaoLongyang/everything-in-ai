@@ -3,12 +3,21 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from eia.i18n import tr
 from eia.schema.ids import chat_id, new_id
-from eia.schema.io import create_new, render_document
+from eia.schema.io import (
+    FrontmatterError,
+    atomic_write,
+    create_new,
+    parse_text,
+    render_document,
+    update_frontmatter,
+)
 from eia.schema.model import SCHEMA_VERSION, EntryType, Status
 from eia.schema.naming import entry_filename
 from eia.schema.vault import VaultError, dir_for, load_config
@@ -76,3 +85,64 @@ def new_entry(
             continue
         return path
     raise VaultError(tr("无法生成不重复的文件名，请重试"))
+
+
+@dataclass
+class ManagedNoteResult:
+    path: str = ""
+    created: bool = False
+    skipped: str = ""
+
+
+def write_managed_note(
+    root: Path,
+    existing: Path | None,
+    *,
+    block: str,
+    marker: str,
+    title: str,
+    label: str,
+    fields: dict[str, Any],
+    now: dt.datetime,
+) -> ManagedNoteResult:
+    """Create a generated note, or replace its one marked block and timestamp."""
+    stamp = now.replace(microsecond=0)
+    if existing is not None:
+        result = ManagedNoteResult(path=existing.relative_to(root).as_posix())
+        try:
+            text = update_frontmatter(existing.read_bytes().decode("utf-8"), {"updated": stamp})
+            body = parse_text(text, existing).body
+        except (FrontmatterError, UnicodeDecodeError) as exc:
+            result.skipped = f"{existing.name} 的 YAML 读不了，没有改动它：{exc}"
+            return result
+        markers = list(
+            re.finditer(rf"^<!-- eia:{re.escape(marker)}:(start|end) -->[ \t]*\r?$", body, re.M)
+        )
+        if [match[1] for match in markers] != ["start", "end"]:
+            result.skipped = f"{existing.name} 里的标记缺失或重复，没有改动它"
+            return result
+        start, end = markers
+        head = text[: len(text) - len(body)]
+        atomic_write(existing, head + body[: start.start()] + block + body[end.end() :])
+        return result
+    meta = {
+        "schema": SCHEMA_VERSION,
+        "id": new_id(EntryType.note.value, stamp),
+        "type": EntryType.note.value,
+        "title": title,
+        "created": stamp,
+        "updated": stamp,
+        "status": Status.inbox.value,
+        "tags": [],
+        **fields,
+    }
+    folder = root / dir_for(EntryType.note.value)
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"{title}.md"
+    try:
+        create_new(target, render_document(meta, f"# {title}\n\n{block}\n"))
+    except FileExistsError:
+        return ManagedNoteResult(
+            skipped=f"{target.name} 已经存在，但不是程序写的「{label}」，没有改动它"
+        )
+    return ManagedNoteResult(path=target.relative_to(root).as_posix(), created=True)

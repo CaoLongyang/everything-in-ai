@@ -89,6 +89,26 @@ def test_F19_01_token_is_stable_and_shown_by_cli(vault: Path) -> None:
 # ---------- F19-02 ChatGPT ----------
 
 
+def test_F28_03_run_report_preserves_last_success(serve: Callable[[], Running]) -> None:
+    from eia.app.server import ACTIONS
+
+    running = serve()
+    params = {"vault": str(running.root)}
+    get = ACTIONS["sync_overview"]
+    assert get(params)["platforms"] == {}
+    report = {"platform": "chatgpt", "result": "ok", "created": 0, "updated": 0}
+    assert running.call("POST", "/report", report, token=None).status == 401
+    assert running.call("POST", "/report", {**report, "created": True}).status == 400
+    assert running.call("POST", "/report", report).status == 200
+    assert get(params)["platforms"]["chatgpt"]["created"] == 0
+    assert running.call("POST", "/report", {**report, "created": 2}).status == 200
+    last = get(params)["platforms"]["chatgpt"]
+    assert last["created"] == 2 and last["last_success"]
+    assert running.call("POST", "/report", {**report, "result": "login"}).status == 200
+    record = get(params)["platforms"]["chatgpt"]
+    assert record["result"] == "login" and record["last_success"] == last["last_success"]
+
+
 def test_F19_02_chatgpt_conversation_becomes_valid_chat(serve: Callable[[], Running]) -> None:
     running = serve()
     branch = chatgpt_branch()

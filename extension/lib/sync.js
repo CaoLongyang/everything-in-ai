@@ -54,7 +54,7 @@ export async function syncSite(name, site, deps) {
     formatErrors = 0;
     bump(counts, reply.status === 200 ? reply.body?.result || '?' : `HTTP ${reply.status}`);
   }
-  return { listed: items.length, needed: need.length, counts, home: ctx.home };
+  return { listed: items.length, needed: need.length, counts, home: ctx.home, unreadable: plan.body?.unreadable || 0 };
 }
 
 // 包一层：请求之间至少隔 GAP_MS；429 按 Retry-After 等，一天 MAX_LIMITED 次就停；没登录、出错就停。

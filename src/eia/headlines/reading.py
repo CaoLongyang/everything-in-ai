@@ -37,17 +37,9 @@ from eia.headlines.rank import (
 from eia.headlines.urls import url_key
 from eia.i18n import tr
 from eia.interests.config import DIRECTIONS, OTHER, Interest, InterestsError
-from eia.schema.ids import new_id
-from eia.schema.io import (
-    FrontmatterError,
-    atomic_write,
-    create_new,
-    parse_text,
-    read_document,
-    render_document,
-    update_frontmatter,
-)
-from eia.schema.model import SCHEMA_VERSION, EntryType, Status
+from eia.schema.create import write_managed_note
+from eia.schema.io import FrontmatterError, read_document
+from eia.schema.model import EntryType
 from eia.schema.vault import dir_for, load_config
 
 USEFUL, USELESS = "useful", "useless"  # 为你挑的「有用 / 没用」，来自 feedback 表
@@ -90,8 +82,6 @@ LIKED_START = "<!-- eia:reading:start -->"
 LIKED_END = "<!-- eia:reading:end -->"
 LIKED_NOTE = "（标记之间由程序每天更新；标记外面写的笔记不会动）"
 LIKED_EMPTY = "这个月还没有。"
-_START_RE = re.compile(r"^<!-- eia:reading:start -->[ \t]*\r?$", re.MULTILINE)
-_END_RE = re.compile(r"^<!-- eia:reading:end -->[ \t]*\r?$", re.MULTILINE)
 _MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
 
@@ -599,51 +589,20 @@ def write_liked(
     end = _bounds((year, number), tz)[1]
     signals = report(root, now=min(now, end), client=client, save=True).signals
     items = liked(signals, month, tz)
-    result = LikedResult(month, len(items))
-    block = render_liked(items, tz)
-    stamp = now.replace(microsecond=0)
     existing = find_liked(root, month)
-    if existing is not None:
-        result.path = existing.relative_to(root).as_posix()
-        try:
-            raw = existing.read_bytes().decode("utf-8")
-            text = update_frontmatter(raw, {"updated": stamp})
-            body = parse_text(text, existing).body
-        except (FrontmatterError, UnicodeDecodeError) as exc:
-            result.skipped = f"{existing.name} 的 YAML 读不了，没有改动它：{exc}"
-            return result
-        head = text[: len(text) - len(body)]
-        starts, ends = list(_START_RE.finditer(body)), list(_END_RE.finditer(body))
-        if len(starts) != 1 or len(ends) != 1 or starts[0].start() > ends[0].start():
-            result.skipped = f"{existing.name} 里的标记缺失或重复，没有改动它"
-            return result
-        atomic_write(existing, head + body[: starts[0].start()] + block + body[ends[0].end() :])
-        return result
-    if not items:
-        return result
-    title = f"{LIKED_TITLE} {month}"
-    meta: dict[str, Any] = {
-        "schema": SCHEMA_VERSION,
-        "id": new_id(EntryType.note.value, stamp),
-        "type": EntryType.note.value,
-        "title": title,
-        "created": stamp,
-        "updated": stamp,
-        "status": Status.inbox.value,
-        "tags": [],
-        "source": LIKED_SOURCE,
-        "month": month,
-    }
-    folder = root / dir_for(EntryType.note.value)
-    folder.mkdir(parents=True, exist_ok=True)
-    target = folder / f"{title}.md"
-    try:
-        create_new(target, render_document(meta, f"# {title}\n\n{block}\n"))
-    except FileExistsError:
-        result.skipped = f"{target.name} 已经存在，但不是程序写的「{LIKED_TITLE}」，没有改动它"
-        return result
-    result.path, result.created = target.relative_to(root).as_posix(), True
-    return result
+    if existing is None and not items:
+        return LikedResult(month, 0)
+    result = write_managed_note(
+        root,
+        existing,
+        block=render_liked(items, tz),
+        marker="reading",
+        title=f"{LIKED_TITLE} {month}",
+        label=LIKED_TITLE,
+        fields={"source": LIKED_SOURCE, "month": month},
+        now=now,
+    )
+    return LikedResult(month, len(items), result.path or None, result.created, result.skipped)
 
 
 def find_liked(root: Path, month: str) -> Path | None:

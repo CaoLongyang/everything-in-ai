@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 import secrets
@@ -414,6 +415,46 @@ def action_search(params: dict[str, Any]) -> dict[str, Any]:
         ],
         "seconds": round(time.monotonic() - started, 3),
     }
+
+
+def action_archive_overview(params: dict[str, Any]) -> dict[str, Any]:
+    """Count indexed conversations and report dates as recorded in the vault."""
+    from eia.db import database
+    from eia.db.index import sync
+
+    vault = Path(_vault(params)).resolve()
+    if not is_vault(vault):
+        raise ValueError(tr("{vault} 不是一个 vault", vault=vault))
+    zone = load_config(vault).timezone
+    with database(vault) as conn:
+        sync(conn, vault)
+        rows = conn.execute(
+            "SELECT platform, COUNT(*) AS total,"
+            " MIN(CAST(strftime('%s', COALESCE(created, updated)) AS INTEGER)) AS first,"
+            " MAX(CAST(strftime('%s', COALESCE(updated, created)) AS INTEGER)) AS last"
+            " FROM entries WHERE type = 'chat' AND error IS NULL GROUP BY platform"
+        ).fetchall()
+    first = min((row["first"] for row in rows if row["first"] is not None), default=None)
+    last = max((row["last"] for row in rows if row["last"] is not None), default=None)
+    return {
+        "total": sum(row["total"] for row in rows),
+        "platforms": {row["platform"] or "unknown": row["total"] for row in rows},
+        "first": dt.datetime.fromtimestamp(first, zone).date().isoformat()
+        if first is not None
+        else None,
+        "last": dt.datetime.fromtimestamp(last, zone).date().isoformat()
+        if last is not None
+        else None,
+    }
+
+
+def action_sync_overview(params: dict[str, Any]) -> dict[str, Any]:
+    from eia.sync import store
+
+    vault = Path(_vault(params)).resolve()
+    if not is_vault(vault):
+        raise ValueError(tr("{vault} 不是一个 vault", vault=vault))
+    return store.overview(vault)
 
 
 def action_file(params: dict[str, Any]) -> dict[str, Any]:
@@ -843,23 +884,13 @@ def action_env_set_key(params: dict[str, Any]) -> dict[str, Any]:
 
 def action_ollama_models(params: dict[str, Any]) -> dict[str, Any]:
     """列出本机 Ollama 里的模型（只访问 127.0.0.1）。"""
-    import urllib.request
+    from eia.app import setup
 
-    try:
-        with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=3) as response:
-            data = json.loads(response.read())
-    except (OSError, ValueError):
-        return {"running": False, "models": []}
+    status = setup.ollama_status()
     models = [
-        {
-            "name": m.get("name"),
-            "embedding": "embedding" in (m.get("capabilities") or [])
-            or "embed" in str(m.get("name"))
-            or str(m.get("name")).startswith("bge"),
-        }
-        for m in data.get("models") or []
+        {"name": name, "embedding": name in status.embedding_models} for name in status.models
     ]
-    return {"running": True, "models": models}
+    return {"running": status.running, "models": models}
 
 
 def action_open_config(params: dict[str, Any]) -> dict[str, Any]:
@@ -1224,6 +1255,7 @@ def action_setup_ollama(params: dict[str, Any]) -> dict[str, Any]:
     return {
         "running": status.running,
         "models": status.models,
+        "embedding_models": status.embedding_models,
         "has_embed": status.has_embed,
         "model": setup.EMBED_MODEL,
         "size": tr(setup.EMBED_SIZE),

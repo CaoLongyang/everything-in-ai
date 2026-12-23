@@ -91,10 +91,21 @@ async function runOne(name, site, config, record, today, target) {
       state,
       lang: config.lang,
     });
+    if (!target) {
+      const counts = result.counts;
+      const complete = Object.keys(counts).every((key) => ['新建', '更新', '未变'].includes(key));
+      await eia(config, 'POST', '/report', {
+        platform: name, result: complete && !result.unreadable ? 'ok' : 'partial',
+        created: counts['新建'] || 0, updated: counts['更新'] || 0,
+      });
+    }
     const done = afterRun(record, today, { at: Date.now(), limited: state.limited, result });
     return { ...done, home: result.home || record?.home };
   } catch (error) {
     const stop = error instanceof SyncStop ? error : new SyncStop('site', String(error?.message || error));
+    if (!target) {
+      await eia(config, 'POST', '/report', { platform: name, result: stop.kind, created: 0, updated: 0 });
+    }
     const failed = afterRun(record, today, { at: Date.now(), limited: state.limited, error: stop });
     return { ...failed, home: record?.home };
   } finally {

@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from eia.chat.model import Conversation, ExportFormatError, Message, Role
+from eia.chat.model import Conversation, ExportFormatError, Message, Role, parse_export_timestamp
 from eia.i18n import tr
 
 PLATFORM = "claude"
@@ -25,26 +25,6 @@ UNNAMED_PASTE = "粘贴的文本"
 _ROLES: dict[str, Role] = {"human": "user", "assistant": "assistant"}
 _IMAGE_SUFFIXES = frozenset({".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".bmp", ".heic"})
 _HINT = "请传入 Claude 导出里的 conversations-NNN.zip（不是 manifest，也不是 projects 等其他分类）"
-
-
-def _time(value: Any, where: str) -> dt.datetime:
-    if not isinstance(value, str):
-        raise ExportFormatError(
-            tr(
-                "{where} 应为 ISO 时间字符串，实际是 {__name__}",
-                where=where,
-                __name__=type(value).__name__,
-            )
-        )
-    try:
-        parsed = dt.datetime.fromisoformat(value)
-    except ValueError as exc:
-        raise ExportFormatError(
-            tr("{where} 不是合法的时间：{value}", where=where, value=value)
-        ) from exc
-    if parsed.tzinfo is None:
-        raise ExportFormatError(tr("{where} 缺少时区：{value}", where=where, value=value))
-    return parsed.astimezone(dt.UTC).replace(microsecond=0)
 
 
 def _required_str(raw: dict[str, Any], key: str, where: str) -> str:
@@ -122,7 +102,7 @@ def _message(raw: dict[str, Any], where: str, include_thinking: bool) -> Message
     if not body:
         return None
     thinking = _joined(blocks, "thinking", "thinking") if include_thinking else ""
-    when = _time(raw.get("created_at"), f"{where} created_at")
+    when = parse_export_timestamp(raw.get("created_at"), f"{where} created_at")
     return Message(role=role, time=when, text=body, thinking=thinking)
 
 
@@ -141,9 +121,11 @@ def _visible_path(
         _required_str(raw, "parent_message_uuid", at)
         if uuid in by_id:
             raise ExportFormatError(tr("{where}：消息 {uuid} 重复出现", where=where, uuid=uuid))
-        created = _time(raw.get("created_at"), f"{at} created_at")
+        created = parse_export_timestamp(raw.get("created_at"), f"{at} created_at")
         stamp = raw.get("updated_at")
-        changed = _time(stamp, f"{at} updated_at") if stamp is not None else created
+        changed = (
+            parse_export_timestamp(stamp, f"{at} updated_at") if stamp is not None else created
+        )
         latest = changed if latest is None else max(latest, changed)
         by_id[uuid] = raw
         order[uuid] = (created, index)
@@ -200,8 +182,8 @@ def parse_conversation(raw: Any, where: str, *, include_thinking: bool = False) 
         raise ExportFormatError(tr("{where}：缺少字段 chat_messages", where=where))
     conversation_id = _required_str(raw, "uuid", where)
     where = f"{where}（对话 {conversation_id}）"
-    created = _time(raw.get("created_at"), f"{where} created_at")
-    updated = _time(raw.get("updated_at"), f"{where} updated_at")
+    created = parse_export_timestamp(raw.get("created_at"), f"{where} created_at")
+    updated = parse_export_timestamp(raw.get("updated_at"), f"{where} updated_at")
     raw_messages = raw["chat_messages"]
     if not isinstance(raw_messages, list):
         raise ExportFormatError(tr("{where}：chat_messages 应为列表", where=where))

@@ -26,8 +26,6 @@ body.on-me .you-strip { display: none; }
 html { scroll-behavior: smooth; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.65 var(--sans); }
 a { color: inherit; }
-.serif { font-family: var(--serif); }
-.mono { font-family: var(--mono); }
 
 /* 顶栏 */
 header { position: sticky; top: 0; z-index: 10; background: var(--bg); border-bottom: 1px solid var(--line); }
@@ -69,6 +67,11 @@ button { font: inherit; font-size: 14px; cursor: pointer; border-radius: 4px; pa
 button:hover { border-color: var(--ink); }
 button.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
 button:disabled { opacity: .4; cursor: not-allowed; }
+.turn mark { background: #ffd3a9; color: #111; }
+.turn mark.match-current { outline: 2px solid var(--accent); }
+.turn mark { scroll-margin-top: 135px; }
+.match-tools { position: sticky; top: 60px; z-index: 2; background: var(--bg); padding: 6px 0; }
+.sync-record { border-top: 1px solid var(--line2); padding: 8px 0; }
 a > button { pointer-events: none; }
 .link { border: none; background: none; padding: 0; text-decoration: underline; text-underline-offset: 4px; color: var(--ink); }
 
@@ -212,14 +215,6 @@ details.hl-group > summary.gh:hover h4 { color: var(--accent); }
 .welcome .lead { color: var(--ink2); font-size: 16px; margin: 0 0 32px; }
 .steps { border-top: 1.5px solid var(--ink); padding-top: 16px; }
 .steps .t { font-size: 13px; font-weight: 700; letter-spacing: .1em; margin-bottom: 8px; }
-.step { display: grid; grid-template-columns: 36px 1fr; gap: 14px; padding: 16px 0; position: relative; }
-.step .dot { width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--faint); display: grid; place-items: center; font: 15px var(--mono); color: var(--muted); background: var(--bg); }
-.step.now .dot { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-.step.done .dot { background: var(--soft); border-color: var(--soft); color: var(--good); }
-.step h3 { margin: 4px 0 2px; font-size: 18px; }
-.step.todo h3 { color: var(--ink2); }
-.step.done h3 { color: var(--muted); text-decoration: line-through; }
-.step p { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
 .safe { display: flex; gap: 12px; background: var(--soft); padding: 14px 16px; border-radius: 4px; margin-top: 16px; font-size: 13.5px; color: var(--ink2); }
 .safe b { color: var(--ink); display: block; font-size: 14.5px; }
 .gets { border-top: 1.5px solid var(--ink); padding-top: 16px; }
@@ -247,19 +242,10 @@ details.hl-group > summary.gh:hover h4 { color: var(--accent); }
 .where code { word-break: break-all; color: var(--muted); }
 .where button { padding: 2px 8px; font-size: 12.5px; }
 .setup-actions { margin-top: 14px; }
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 10px 0; }
-.choice { text-align: left; border: 1.4px solid var(--line); background: var(--panel); border-radius: 4px; padding: 10px 12px; cursor: pointer; color: var(--ink); white-space: normal; }
-.choice b { display: block; font-size: 15px; }
-.choice span { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
-.choice:hover { border-color: var(--ink2); }
-.choice.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .folders { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-height: 260px; overflow: auto; border: 1px solid var(--line); padding: 8px; border-radius: 4px; margin-top: 8px; }
 .folders button { text-align: left; }
 .drop { border: 2px dashed var(--line); border-radius: 6px; padding: 28px 16px; text-align: center; color: var(--ink2); margin: 10px 0; }
 .drop.over { border-color: var(--accent); background: var(--soft); }
-.progress { height: 8px; background: var(--soft); border-radius: 4px; overflow: hidden; }
-.progress i { display: block; height: 100%; background: var(--accent); }
-.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 2px 12px; margin: 6px 0 10px; font-size: 14px; }
 #setupBox details { border-top: 1px solid var(--line2); padding: 6px 0; }
 #setupBox summary { cursor: pointer; }
 
@@ -390,17 +376,14 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
 .stat .k { color: var(--muted); font-size: 13px; }
 .stat .v { font: 22px/1.3 var(--mono); margin-top: 2px; }
 .stat .s { color: var(--muted); font-size: 13px; margin-top: 2px; word-break: break-all; }
-.feed { display: grid; grid-template-columns: auto 160px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line2); font-size: 13.5px; }
-.feed .u { color: var(--muted); word-break: break-all; }
 .fgroup { margin-top: 14px; padding: 4px 0; font-weight: 700; font-size: 13.5px; }
 .isearch { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; }
 .isearch label { font-size: 13.5px; }
-.feed button { padding: 2px 8px; font-size: 12.5px; }
 .status-line { margin: 4px 0; }
 .disabled { opacity: .45; pointer-events: none; }
 .interest { display: grid; grid-template-columns: auto 180px 1fr 1fr; gap: 8px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line2); }
 .interest input[type=text] { width: 100%; padding: 5px 8px; font-size: 13.5px; }
-.interest .kw, .interest .ev { grid-column: 2 / -1; } .interest .ev { color: var(--muted); font-size: 12.5px; }
+.interest .ev { grid-column: 2 / -1; color: var(--muted); font-size: 12.5px; }
 .interest .tag { font-size: 12px; color: var(--warn); border: none; padding: 0; font-weight: 600; }
 .answer { white-space: pre-wrap; background: var(--soft); border-radius: 4px; padding: 12px 14px; margin-top: 12px; }
 .headline { border-top: 1px solid var(--line2); padding: 12px 0; }
@@ -418,7 +401,6 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
   .bar { gap: 12px; padding: 0 16px; } main { padding: 24px 16px 80px; }
   .vault-pill { display: none; }
   .page-head h1, .welcome h1 { font-size: 28px; }
-  .feed { grid-template-columns: auto 1fr; } .feed .u { grid-column: 1 / -1; }
   .interest { grid-template-columns: auto 1fr; } .interest input[type=text] { grid-column: 2; }
 }
 .term { margin-top: 12px; background: var(--term); color: var(--term-ink); border-left: 3px solid var(--line); padding: 10px 14px; font: 13px/1.6 var(--mono); white-space: pre-wrap; word-break: break-word; }
@@ -445,7 +427,7 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
       <button data-tab="manage">管理</button>
     </nav>
     <div class="gsearch"><input type="search" id="gq" placeholder="搜你说过的话、画像、新闻……  回车搜索" spellcheck="false"></div>
-    <button class="vault-pill" id="vaultPill" title="换一个知识库"><b>●</b> <span id="vaultName">还没打开知识库</span></button>
+    <button class="vault-pill" id="vaultPill" title="知识库和同步状态"><b>●</b> <span id="vaultName">还没打开知识库</span></button>
     <button class="lang" id="langBtn">English</button>
   </div>
   <div class="you-strip" id="youStrip" hidden><div class="in"><span class="k">你：</span><span class="v" id="youLabels"></span><button id="youMore">看我的画像 →</button></div></div>
@@ -459,26 +441,36 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
         <div>
           <div class="kicker">欢迎使用 EIA</div>
           <h1>把你和 AI 的聊天记录，<br>变成一个了解你的知识库<i>。</i></h1>
-          <p class="lead">你在 ChatGPT、Claude、Gemini 里聊过的东西，eia 会整理成能搜索的笔记，再帮你写一份「你是什么样的人」的画像，每天挑出你可能关心的新闻。</p>
+          <p class="lead">把 ChatGPT、Claude、Gemini 的对话放在一起。只要记得几个词，就能找到当时的原话，接着读完整段对话。</p>
           <div class="steps">
             <div class="t">开始使用</div>
             <div id="setupBox"><div class="empty">加载中……</div></div>
-            <div id="stepList" hidden></div>
           </div>
           <div class="safe"><span>🔒</span><div><b>你的数据都留在这台电脑上</b>聊天记录存成普通文件，用记事本都能打开。只有你点了「确认发送」，才会把内容发给 AI。</div></div>
         </div>
         <div class="gets">
           <div class="t">做完之后你会有</div>
+          <div class="get"><b>能搜索的聊天记录</b><span>三个平台的对话放在一起，一搜就能找回你半年前说过的话。</span>
+            <details><summary>查看虚构示例</summary>
+              <p class="hint">搜索「复习计划」 · ChatGPT</p>
+              <span>「我想把复习计划改一下，每天只排两门课。」</span>
+            </details>
+          </div>
           <div class="get"><b>一份关于你的画像</b><span>比如 <span class="tag sm">追问到原理才停</span>，每一句都附上你的原话，能核对。</span></div>
           <div class="get"><b>每天挑出的新闻</b><span>多家媒体都在报道的大事，再加上按你的兴趣挑的几篇。</span></div>
-          <div class="get"><b>能搜索的聊天记录</b><span>三个平台的对话放在一起，一搜就能找回你半年前说过的话。</span></div>
         </div>
       </div>
     </div>
 
     <div id="today">
       <div class="banner" id="nextStep" hidden></div>
-      <div class="page-head"><h1>今天值得看的</h1><div class="meta" id="todayMeta"></div></div>
+      <div class="page-head">
+        <h1>今天值得看的</h1><div class="meta" id="todayMeta"></div>
+        <div class="row">
+          <button class="link" id="todayFind">搜历史对话</button>
+          <button class="link" id="todaySync">查看同步状态</button>
+        </div>
+      </div>
       <div class="banner" id="newsSetup" hidden></div>
       <div class="cols">
         <div>
@@ -667,6 +659,12 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
               <button class="primary" id="useVault">打开</button>
             </div>
             <div class="grid" id="overview"></div>
+            <div class="card">
+              <h2 id="syncHeading" tabindex="-1" style="scroll-margin-top:76px">同步状态</h2>
+              <div id="syncOverview" aria-live="polite"></div>
+              <button id="refreshSync">刷新状态</button>
+              <a class="link" id="syncHelp" target="_blank" rel="noopener">查看同步设置说明</a>
+            </div>
           </div>
           <div class="card">
       <h2>还没有知识库？新建一个</h2>
@@ -690,6 +688,7 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
         <button class="primary" data-run="import">开始</button>
       </div>
       <div data-out="import"></div>
+      <div id="importArchive" aria-live="polite"></div>
     </div>
         </div>
         <div class="sub" id="manage-news">
@@ -835,6 +834,7 @@ sup.fn.on { background: var(--accent); color: var(--accent-ink); }
         <label>地址<input type="text" id="embBase" placeholder="http://127.0.0.1:11434/v1" spellcheck="false"></label>
       </div>
       <div class="hint" id="ollamaState"></div>
+      <div class="row" id="ollamaDownload"></div>
       <div class="form">
         <label>至少几家媒体在报才算大事<input type="number" id="hlMin" min="1" max="20" step="1"></label>
         <label>多长时间内的报道放在一起比（小时）<input type="number" id="hlWindow" min="1" max="240" step="1"></label>
@@ -1075,7 +1075,7 @@ const after = {
   interests_learn(r) { $("#learnBtn").disabled = true; if (r.exit_code === 0) loadInterests(); },
   schedule_remove() { run("schedule_status"); },
   schedule_run_now() { run("schedule_status"); run("headlines_list"); },
-  import(r) { if (!$("#impDry").checked && r.exit_code === 0) refreshHome(); },
+  import(r) { if (!$("#impDry").checked && r.exit_code === 0) { refreshHome(); loadArchive("#importArchive"); } },
   init(r) { if (r.exit_code === 0) { $("#vault").value = $("#initPath").value.trim(); useVault(); } },
   headlines_list(r) {
     if (r.error) { $("#hlList").innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
@@ -1109,6 +1109,7 @@ async function refreshHome() {
   const vault = $("#vault").value.trim();
   $("#vaultName").textContent = vault ? vault.split(/[\\/]/).filter(Boolean).pop() : tr("还没打开知识库");
   const r = vault ? await api("info") : { is_vault: false };
+  if (vault !== $("#vault").value.trim()) return;
   const ready = !r.error && r.is_vault;
   const chats = ready ? r.counts.chats : 0;
   const hasProfile = ready && !!r.profile;
@@ -1118,16 +1119,12 @@ async function refreshHome() {
   const steps = [
     { done: ready, title: tr("选一个文件夹当知识库"), text: tr("所有东西都会放在这个文件夹里。已经有了就填它的路径；没有就新建一个空的。"), btn: tr("选择文件夹"), go: () => showManage("vault") },
     { done: chats > 0, title: tr("导入你的 AI 聊天记录"), text: tr("先在 ChatGPT 等网站的设置里申请「导出数据」，收到压缩包后选中它就行，不用解压。"), btn: tr("导入对话"), go: () => showManage("import") },
-    { done: ready && !!(r.llm && r.llm.key), optional: true, title: tr("连接一个 AI 服务"), text: tr("写画像需要 AI。可以用 DeepSeek（便宜），也可以用电脑本机的模型（不联网，但慢一些）。"), btn: tr("设置 AI"), go: () => showManage("settings") },
+    { done: ready && !!(r.llm && r.llm.key), title: tr("连接一个 AI 服务"), text: tr("写画像需要 AI。可以用 DeepSeek（便宜），也可以用电脑本机的模型（不联网，但慢一些）。"), btn: tr("设置 AI"), go: () => showManage("settings") },
     { done: hasProfile, title: tr("生成你的第一份画像"), text: tr("大约 10 分钟。发送之前会先告诉你要发什么、发多少字，你点「确认」才会发。"), btn: tr("去生成"), go: () => showTab("me") },
   ];
   const now = steps.findIndex((x) => !x.done);
-  $("#stepList").innerHTML = steps.map((x, i) => `<div class="step ${x.done ? "done" : i === now ? "now" : "todo"}"><div class="dot">${x.done ? "✓" : i + 1}</div><div>
-      <h3>${x.title}${x.optional ? ` <small class="hint">${tr("（可以先跳过）")}</small>` : ""}</h3><p>${x.text}</p>
-      ${i === now ? `<button class="primary" data-step="${i}">${x.btn}</button>` : ""}</div></div>`).join("");
-  $("#stepList").querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => steps[+b.dataset.step].go()));
 
-  const fresh = !ready || (chats === 0 && store("eia.setupDone") !== "1");
+  const fresh = forceSetup || !ready || (chats === 0 && store("eia.setupDone:" + vault) !== "1" && !legacySetupComplete(vault));
   if (fresh && !setupStarted) { setupStarted = true; startSetup(); }
   $("#welcome").hidden = !fresh; $("#today").hidden = fresh;
   const banner = $("#nextStep");
@@ -1350,6 +1347,43 @@ function drawVault(r) {
   box.innerHTML = stat(tr("对话"), r.counts.chats, tr("chats 文件夹")) + stat(tr("大事"), r.counts.headlines, tr("inbox/headlines 文件夹")) + llm + hl;
 }
 
+async function loadSyncOverview() {
+  const box = $("#syncOverview"), vault = $("#vault").value.trim();
+  box.textContent = tr("加载中……");
+  const response = await api("sync_overview");
+  if (vault !== $("#vault").value.trim()) return;
+  if (response.error) { box.textContent = response.error; return; }
+  const labels = {
+    login: tr("需要重新登录"), limited: tr("平台限制了同步频率"), format: tr("有对话格式认不出"),
+    eia: tr("插件未能连接到 eia"), site: tr("平台请求失败"), partial: tr("部分对话未同步"),
+  };
+  const date = (value) => new Date(value).toLocaleString(LANG === "zh" ? "zh-CN" : "en-US");
+  box.innerHTML = Object.entries(AI_NAME).map(([key, name]) => {
+    const record = response.platforms[key];
+    if (!record) return `<div class="sync-record"><b>${name}</b> · ${response.configured ? tr("尚无同步报告") : tr("尚未设置本机同步")}</div>`;
+    const result = record.result === "ok"
+      ? (record.created || record.updated ? tr("新增 {0} 个，更新 {1} 个", record.created, record.updated) : tr("同步成功，无更新"))
+      : (labels[record.result] || tr("同步失败"));
+    return `<div class="sync-record"><b>${name}</b> · ${esc(result)}
+      <div class="hint">${tr("最近报告：{0}", esc(date(record.attempted)))} · ${record.last_success ? tr("最近成功：{0}", esc(date(record.last_success))) : tr("尚无成功记录")}</div></div>`;
+  }).join("") + `<p class="hint">${tr("长时间没有新报告时，请到浏览器插件查看当前状态。")}</p>`;
+}
+
+async function loadArchive(selector) {
+  const box = $(selector), vault = $("#vault").value.trim();
+  if (!box) return 0;
+  const data = await api("archive_overview");
+  if (!box.isConnected || vault !== $("#vault").value.trim()) return 0;
+  if (data.error) { box.textContent = data.error; return 0; }
+  if (!data.total) { box.textContent = ""; return 0; }
+  const platforms = Object.entries(data.platforms).map(([key, count]) =>
+    `<span class="chip">${esc(AI_NAME[key] || tr("其他"))} ${count}</span>`).join("");
+  const dates = data.first && data.last ? tr("档案日期：{0} 至 {1}", esc(data.first), esc(data.last)) : tr("暂无完整的档案日期");
+  box.innerHTML = `<div class="tip"><b>${tr("知识库共有 {0} 个对话", data.total)}</b>
+    <div class="row">${platforms}</div><div>${dates}</div></div>`;
+  return data.total;
+}
+
 // ---------- 我（画像） ----------
 let profilesLoaded = false, currentProfile = "";
 if (store("eia.meTip") === "closed") $("#meTip").hidden = true;
@@ -1469,10 +1503,17 @@ function bindFootnotes(root, notes) {
 
 function useVault() {
   const v = $("#vault").value.trim();
+  if (v !== activeVault) {
+    activeVault = v;
+    setupStarted = false;
+    setupDraft = 0;
+  }
   if (v) { store("eia.vault", v); const list = [v, ...recent().filter((x) => x !== v)].slice(0, 8); store("eia.recent", JSON.stringify(list)); fillRecent(); }
   allFiles = []; currentFile = ""; folderFilter = "";
   $("#note").innerHTML = `<div class="empty">${tr("从左边选一个文件。")}</div>`;
   allConvs = []; currentConv = ""; convPlatform = ""; lastConv = null;
+  conversationRequest++; searchVisit = null;
+  $("#hits").textContent = ""; $("#fq").value = ""; $("#gq").value = ""; $("#fullQ").value = "";
   $("#conv").innerHTML = `<div class="empty">${tr("从左边选一个对话。")}</div>`;
   profilesLoaded = false; currentProfile = ""; hlData = { classified: false, groups: [], explore: null, weights: [], recent: [], note: "" };
   for (const id of ["dumpList", "answer"]) $("#" + id).innerHTML = "";
@@ -1613,10 +1654,13 @@ $("#fileQ").addEventListener("input", loadFilesView);
 
 // ---------- 聊天记录 ----------
 let allConvs = [], convPlatform = "", currentConv = "", onlyMeView = false, lastConv = null;
+let conversationRequest = 0, searchVisit = null, matchGroups = [], activeMatch = 0;
 const AI_NAME = { chatgpt: "ChatGPT", claude: "Claude", gemini: "Gemini" };
 
 async function loadConvs() {
+  const vault = $("#vault").value.trim();
   const r = await api("conversations");
+  if (vault !== $("#vault").value.trim()) return;
   if (r.error) { $("#convList").innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; $("#convPlatforms").innerHTML = ""; return; }
   allConvs = r.conversations;
   const platforms = [...new Set(allConvs.map((c) => c.platform))].sort();
@@ -1626,7 +1670,7 @@ async function loadConvs() {
     convPlatform = b.dataset.p; $("#convPlatforms").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); convView();
   }));
   if (!allConvs.length) { $("#convList").innerHTML = `<div class="empty">${tr("这个 vault 里还没有对话。去“导入”标签页导入一份导出文件。")}</div>`; return; }
-  convView();
+  if (!$("#fullQ").value.trim()) convView();
 }
 
 function convView() {
@@ -1639,13 +1683,24 @@ function convView() {
   $("#convList").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => openConv(b.dataset.p)));
 }
 
-async function openConv(path) {
+async function openConv(path, visit = null) {
+  const request = ++conversationRequest;
+  searchVisit = visit;
+  if (visit) onlyMeView = false;
   currentConv = path;
   $("#convList").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.p === path));
   $("#conv").innerHTML = `<div class="empty">${tr("加载中……")}</div>`;
   const r = await api("conversation", { path });
-  if (r.error) { $("#conv").innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
-  lastConv = r; drawConv(); $("#conv").scrollIntoView({ block: "start", behavior: "smooth" });
+  if (request !== conversationRequest) return;
+  if (r.error) {
+    $("#conv").textContent = r.error;
+    if (visit) addSearchReturn($("#conv"));
+    return;
+  }
+  lastConv = r;
+  drawConv();
+  if (matchGroups.length) focusMatch(activeMatch);
+  else $("#conv").scrollIntoView({ block: "start" });
 }
 
 function drawConv() {
@@ -1659,9 +1714,93 @@ function drawConv() {
       <a href="obsidian://open?path=${encodeURIComponent(r.absolute)}"><button>${tr("在 Obsidian 中打开")}</button></a></div></div>
     <div class="turns">${msgs.map((m) => `<div class="turn ${m.role}"><div class="who">${m.role === "user" ? tr("我") : esc(ai)} · ${esc(m.time || tr("时间未知"))}</div>
       ${m.thinking && !onlyMeView ? `<details><summary>${tr("思考过程")}</summary><div class="md">${renderMarkdown(m.thinking)}</div></details>` : ""}
-      ${messageBody(m)}</div>`).join("") || `<div class="empty">${tr("没有消息。")}</div>`}</div>
+      <div class="turn-text">${messageBody(m)}</div></div>`).join("") || `<div class="empty">${tr("没有消息。")}</div>`}</div>
     ${r.notes ? `<div class="notes-box"><div class="who">${tr("我的笔记（写在对话文件里，重新导入不会动）")}</div><div class="md">${renderMarkdown(r.notes)}</div></div>` : ""}`;
   $("#onlyMeView").addEventListener("change", (e) => { onlyMeView = e.target.checked; drawConv(); });
+  matchGroups = [];
+  if (searchVisit) drawMatches();
+}
+
+function literalPattern(query) {
+  return new RegExp(query.trim().split(/\s+/).map((part) =>
+    part.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&")).join("\\s+"), "giu");
+}
+
+function markMessage(element, pattern) {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const ranges = [];
+  let text = "", node, previousBlock;
+  while ((node = walker.nextNode())) {
+    if (node.parentElement.closest(".part-tag, .marker")) continue;
+    const block = node.parentElement.closest("p, pre, li, h1, h2, h3, h4, summary, .md");
+    if (previousBlock !== undefined && previousBlock !== block) text += "\n";
+    previousBlock = block;
+    const start = text.length;
+    text += node.data;
+    ranges.push({ node, start, end: text.length });
+  }
+  const matches = [...text.matchAll(pattern)];
+  const groups = matches.map(() => []);
+  let cursor = matches.length - 1;
+  for (const { node: source, start, end } of ranges.reverse()) {
+    while (cursor >= 0 && matches[cursor].index >= end) cursor--;
+    for (let i = cursor; i >= 0 && matches[i].index + matches[i][0].length > start; i--) {
+      const from = Math.max(start, matches[i].index), to = Math.min(end, matches[i].index + matches[i][0].length);
+      if (to <= from) continue;
+      source.splitText(to - start);
+      const matched = source.splitText(from - start);
+      const mark = document.createElement("mark");
+      matched.replaceWith(mark);
+      mark.appendChild(matched);
+      groups[i].unshift(mark);
+    }
+  }
+  return { text, groups: groups.filter((group) => group.length) };
+}
+
+function addSearchReturn(container) {
+  const button = document.createElement("button");
+  button.className = "link";
+  button.textContent = tr("返回搜索结果");
+  button.addEventListener("click", () => history.back());
+  container.appendChild(button);
+}
+
+function drawMatches() {
+  const pattern = literalPattern(searchVisit.query);
+  const snippet = searchVisit.snippet.replace(/[\u3010\u3011\u2026]/g, "").trim().replace(/\s+/g, " ").toLowerCase();
+  let preferred = -1;
+  for (const message of $("#conv").querySelectorAll(".turn-text")) {
+    const { text, groups } = markMessage(message, pattern);
+    if (preferred < 0 && snippet && groups.length && text.replace(/\s+/g, " ").toLowerCase().includes(snippet)) preferred = matchGroups.length;
+    matchGroups.push(...groups);
+  }
+  const bar = document.createElement("div");
+  bar.className = "row match-tools";
+  addSearchReturn(bar);
+  bar.insertAdjacentHTML("beforeend", matchGroups.length
+    ? `<button id="matchPrev">${tr("上一处")}</button><button id="matchNext">${tr("下一处")}</button><span class="hint" id="matchCount" aria-live="polite"></span>`
+    : `<span class="hint">${tr("当前显示的消息正文没有匹配。")}</span>`);
+  $("#conv").prepend(bar);
+  if (!matchGroups.length) return;
+  $("#matchPrev").addEventListener("click", () => focusMatch(activeMatch - 1));
+  $("#matchNext").addEventListener("click", () => focusMatch(activeMatch + 1));
+  setMatch(Math.max(preferred, 0));
+}
+
+function setMatch(index) {
+  activeMatch = (index + matchGroups.length) % matchGroups.length;
+  $("#conv").querySelectorAll(".match-current").forEach((mark) => mark.classList.remove("match-current"));
+  for (const mark of matchGroups[activeMatch]) mark.classList.add("match-current");
+  $("#matchCount").textContent = tr("第 {0} 处，共 {1} 处", activeMatch + 1, matchGroups.length);
+  $("#matchPrev").disabled = $("#matchNext").disabled = matchGroups.length < 2;
+}
+
+function focusMatch(index) {
+  setMatch(index);
+  const mark = matchGroups[activeMatch][0];
+  for (let details = mark.closest("details"); details; details = details.parentElement.closest("details")) details.open = true;
+  mark.scrollIntoView({ block: "center", behavior: "instant" });
 }
 
 // 「我」的消息：不是我写的段（贴回的 AI 回答、代码、报错、附件）用浅色框和标签标出来
@@ -1677,14 +1816,16 @@ $("#convQ").addEventListener("input", convView);
 
 async function fullSearch() {
   const q = $("#fullQ").value.trim();
+  const vault = $("#vault").value.trim();
   if (!q) { convView(); return; }
   $("#convList").innerHTML = `<div class="empty">${tr("搜索中……")}</div>`;
   const r = await api("search", { q, type: "chat" });
+  if (q !== $("#fullQ").value.trim() || vault !== $("#vault").value.trim()) return;
   if (r.error) { $("#convList").innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
   const mark = (s) => esc(s).replace(/【/g, "<b class=\"ok\">").replace(/】/g, "</b>");
   $("#convList").innerHTML = `<div class="empty">${tr("找到 {0} 个对话（{1} 秒）", r.hits.length, r.seconds)}${q.length < 3 ? tr("；少于 3 个字是逐条比对的") : ""}${tr("。清空搜索框回到列表。")}</div>` +
     r.hits.map((h) => `<button data-p="${esc(h.path)}"><span class="t">${esc(h.title)}</span><span class="p">${mark(h.snippet)}</span></button>`).join("");
-  $("#convList").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => openConv(b.dataset.p)));
+  $("#convList").querySelectorAll("button").forEach((b, i) => b.addEventListener("click", () => visitSearchHit(r.hits[i], q, "chats")));
 }
 $("#fullQ").addEventListener("keydown", (e) => { if (e.key === "Enter") fullSearch(); });
 $("#fullQ").addEventListener("input", () => { if (!$("#fullQ").value.trim()) convView(); });
@@ -1904,13 +2045,35 @@ function keyState() {
   $("#keyState").innerHTML = !name ? tr("这个服务不需要 key") : cfg && cfg.env_names.includes(name) ? `<span class="ok">${esc(name)} ${tr("已设置")}</span>` : `<span class="warn">${esc(name)} ${tr("还没设置")}</span>`;
 }
 
+let ollamaTimer;
 async function loadOllama() {
-  const r = await api("ollama_models");
-  $("#ollamaModels").innerHTML = r.models.map((m) => `<option value="${esc(m.name.replace(/:latest$/, ""))}">`).join("");
-  const emb = r.models.filter((m) => m.embedding).map((m) => m.name);
+  clearTimeout(ollamaTimer);
+  if (!$("#manage-settings").classList.contains("on") || !$("#tab-manage").classList.contains("on")) return;
+  const r = await api("setup_ollama");
+  const box = $("#ollamaDownload");
+  if (r.error) { $("#ollamaState").textContent = r.error; box.textContent = ""; return; }
+  $("#ollamaModels").innerHTML = r.models.map((name) => `<option value="${esc(name.replace(/:latest$/, ""))}">`).join("");
+  const emb = r.embedding_models;
   $("#ollamaState").innerHTML = !r.running ? `<span class="warn">${tr("Ollama 没有开着（或没装）。打开 Ollama 后点“重新读取”。")}</span>`
     : emb.length ? `<span class="ok">${tr("Ollama 在运行")}</span>${tr("，可用的向量模型：")}${emb.map((n) => `<span class="chip">${esc(n)}</span>`).join("")}`
-    : `<span class="warn">${tr("Ollama 在运行，但没有向量模型。在终端运行 ollama pull bge-m3")}</span>`;
+    : `<span class="warn">${tr("Ollama 在运行，但没有向量模型。")}</span>`;
+  if (!r.running || r.has_embed) { box.textContent = ""; return; }
+  if (r.pull.state === "running") {
+    const pct = r.pull.total ? Math.round(r.pull.completed * 100 / r.pull.total) : 0;
+    box.textContent = tr("正在下载 {0}：{1} {2}%", r.model, r.pull.message, pct);
+    ollamaTimer = setTimeout(loadOllama, 1500);
+    return;
+  }
+  const button = document.createElement("button");
+  button.textContent = tr("下载（{0}）", r.size);
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    const result = await api("setup_pull");
+    if (result.error) { box.textContent = result.error; return; }
+    await loadOllama();
+  });
+  box.replaceChildren(button);
+  if (r.pull.state === "failed") box.append(r.pull.message);
 }
 
 function formPayload() {
@@ -1942,7 +2105,7 @@ $("#saveForm").addEventListener("click", saveForm);
 document.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", async () => {
   if (!(await saveForm())) return;
   const action = b.dataset.goto;
-  showManage(action === "llm_test" ? "ai" : "news");
+    showManage(action === "llm_test" ? "ai" : "news");
   run(action, document.querySelector(`[data-run="${action}"]`));
 }));
 $("#saveKey").addEventListener("click", async () => {
@@ -2115,13 +2278,16 @@ async function loadSources() {
 }
 function srcSay(text, ok = false) { $("#srcOut").innerHTML = `<div class="out ${ok ? "good" : "fail"}"><pre>${esc(text)}</pre></div>`; }
 
-// ---------- 开始使用（docs/specs/onboarding.md 第 4 节，onboarding.delta-reorder.md 第 1 节改成 5 步） ----------
-const SETUP_STEPS = [tr("知识库放在哪"), tr("导入对话"), tr("用哪个 AI"), tr("向量模型"), tr("每天自动跑")];
+// ---------- 开始使用（docs/specs/onboarding.delta-first-search.md） ----------
+const SETUP_STEPS = [tr("知识库放在哪"), tr("导入对话"), tr("试试搜索")];
 // 浏览器插件的安装说明（以后上架了换成商店链接）
 const PLUGIN_URL = LANG === "en"
   ? "https://github.com/CaoLongyang/everything-in-ai/blob/main/README.en.md#sync-chatgpt-claude-and-gemini-daily-browser-extension"
   : "https://github.com/CaoLongyang/everything-in-ai#%E6%AF%8F%E5%A4%A9%E8%87%AA%E5%8A%A8%E5%90%8C%E6%AD%A5-chatgptclaudegemini%E6%B5%8F%E8%A7%88%E5%99%A8%E6%8F%92%E4%BB%B6";
-let setupState = null, setupStep = 0, setupAi = "", pullTimer = 0, setupStarted = false, setupImported = 0;
+let setupState = null, setupStep = 0, setupStarted = false, setupDraft = 0, activeVault = "";
+const legacySetupVault = store("eia.vault");
+let forceSetup = location.hash === "#setup";
+function legacySetupComplete(vault) { return legacySetupVault === vault && store("eia.setupDone") === "1"; }
 
 function setupShell(body, actions) {
   // 做完的步可以点，跳回那一步；还没做到的不能点
@@ -2132,7 +2298,9 @@ function setupShell(body, actions) {
     <div id="setupOut"></div>`;
   const back = $("#setupBack");
   if (back) back.addEventListener("click", () => goSetup(setupStep - 1));
-  document.querySelectorAll("#setupBox [data-goto-step]").forEach((d) => d.addEventListener("click", () => goSetup(+d.dataset.gotoStep)));
+  document.querySelectorAll("#setupBox [data-goto-step]").forEach((d) => d.addEventListener("click", () => {
+    if (!$("#setupBox .setup-actions button:disabled")) goSetup(+d.dataset.gotoStep);
+  }));
 }
 function setupSay(text, ok = true) { $("#setupOut").innerHTML = `<div class="out ${ok ? "good" : "fail"}"><pre>${esc(text)}</pre></div>`; }
 async function setupCall(action, params = {}) {
@@ -2141,17 +2309,18 @@ async function setupCall(action, params = {}) {
   return r;
 }
 function goSetup(step) {
-  setupStep = Math.max(0, Math.min(step, SETUP_STEPS.length));
+  setupStep = Math.max(0, Math.min(step, SETUP_STEPS.length - 1));
   store("eia.setupStep", String(setupStep));
-  clearInterval(pullTimer);
-  if (setupStep >= SETUP_STEPS.length) return setupDone();
-  [setupVault, setupImport, setupAI, setupEmbed, setupSchedule][setupStep]();
+  [setupVault, setupImport, setupDone][setupStep]();
 }
 async function startSetup() {
-  setupState = await api("setup_state");
+  const vault = $("#vault").value.trim();
+  const response = await api("setup_state");
+  if (vault !== $("#vault").value.trim()) return;
+  setupState = response;
   if (setupState.error) { $("#setupBox").innerHTML = `<div class="empty">${esc(setupState.error)}</div>`; return; }
   const saved = parseInt(store("eia.setupStep") || "1", 10);
-  goSetup(setupState.vault ? (Number.isFinite(saved) && saved < SETUP_STEPS.length ? Math.max(saved, 1) : 1) : 0);
+  goSetup(setupState.vault ? (forceSetup ? 0 : saved === 2 ? 2 : 1) : 0);
 }
 
 function setupVault() {
@@ -2174,7 +2343,10 @@ function setupVault() {
   $("#setupOk").addEventListener("click", async () => {
     const r = await setupCall("setup_vault", { path: $("#setupPath").value, timezone: zone });
     if (!r) return;
-    $("#vault").value = r.path; store("eia.vault", r.path); useVault();
+    if (activeVault !== r.path) setupDraft = 0;
+    activeVault = r.path;
+    $("#vault").value = r.path;
+    useVault();
     setupState = await api("setup_state");
     goSetup(1);
   });
@@ -2195,104 +2367,55 @@ async function browseFolders(path) {
   }));
 }
 
-function setupAI() {
-  const cards = [...setupState.presets, { id: "none", name: tr("先不用"), note: tr("导入、搜索、新闻雷达都能用；画像要 AI") }];
-  setupShell(`<p class="hint">${tr("写画像、给兴趣起名要用 AI。key 只存在你知识库里的")} <code>.env</code> ${tr("文件，不会显示出来。")}</p>
-    <div class="cards">${cards.map((c) => `<button class="choice ${c.id === setupAi ? "on" : ""}" data-ai="${esc(c.id)}"><b>${esc(c.name)}</b><span>${esc(c.note || "")}</span></button>`).join("")}</div>
-    <div id="setupAiForm"></div>`, `<button class="primary" id="setupOk" disabled>${tr("保存并试一下")}</button><button class="link" id="setupSkip">${tr("先跳过")}</button>`);
-  $("#setupSkip").addEventListener("click", () => goSetup(3));
-  document.querySelectorAll("[data-ai]").forEach((b) => b.addEventListener("click", () => { setupAi = b.dataset.ai; setupAI(); }));
-  const preset = cards.find((c) => c.id === setupAi);
-  if (!preset) return;
-  $("#setupOk").disabled = false;
-  if (preset.id !== "none") {
-    $("#setupAiForm").innerHTML = `${preset.model ? "" : `<div class="row"><input type="text" id="setupModel" placeholder="${tr("模型名（去服务商的文档里查）")}" style="flex:1 1 260px"></div>`}
-      ${preset.api_key_env ? `<div class="row"><input type="password" id="setupKey" autocomplete="off" placeholder="${tr("粘贴 key（{0}）", esc(preset.api_key_env))}" style="flex:1 1 320px">
-      ${preset.key_url ? `<a href="${esc(preset.key_url)}" target="_blank" rel="noopener">${tr("去哪拿 key →")}</a>` : ""}</div>` : ""}`;
-  }
-  $("#setupOk").addEventListener("click", async () => {
-    const model = $("#setupModel"), key = $("#setupKey");
-    const r = await setupCall("setup_ai", { choice: setupAi, model: model ? model.value : "", key: key ? key.value : "" });
-    if (!r) return;
-    if (key) key.value = "";
-    if (!r.llm) return goSetup(3);
-    setupSay(tr("已保存，正在发一个很短的请求试一下……"));
-    const t = await api("llm_test");
-    const ok = !t.error && t.exit_code === 0;
-    setupSay(ok ? tr("通了 ✓") : (t.error || t.stderr || t.stdout || tr("没通")), ok);
-    if (ok) setTimeout(() => goSetup(3), 800);
-  });
-}
-
-async function setupEmbed() {
-  setupShell(`<p class="hint">${tr("向量模型让新闻按意思归组、按兴趣打分。推荐用本机 Ollama 的 bge-m3：不花钱、数据不出电脑。")}</p><div id="setupOllama"><div class="empty">${tr("正在检查本机 Ollama……")}</div></div>`,
-    `<button class="link" id="setupSkip">${tr("先不用，按用词归组")}</button>`);
-  $("#setupSkip").addEventListener("click", async () => { if (await setupCall("setup_embed", { use: false })) goSetup(4); });
-  const st = await api("setup_state");
-  const drawOllama = async () => {
-    const o = await api("setup_ollama");
-    if (o.error) return;
-    const box = $("#setupOllama");
-    if (!box) return;
-    if (!st.vault.llm) { box.innerHTML = `<p>${tr("向量模型挂在 AI 服务下面，上一步没选 AI 服务就先不用。不想花钱，可以回上一步选「本机 Ollama」。")}</p>`; clearInterval(pullTimer); return; }
-    if (o.has_embed) {
-      clearInterval(pullTimer);
-      box.innerHTML = `<p>${tr("✓ 本机 Ollama 里已经有 {0}。", esc(o.model))}</p><div class="row"><button class="primary" id="setupUse">${tr("用它")}</button></div>`;
-      $("#setupUse").addEventListener("click", async () => { if (await setupCall("setup_embed", { use: true })) goSetup(4); });
-    } else if (o.pull.state === "running") {
-      const pct = o.pull.total ? Math.round((o.pull.completed / o.pull.total) * 100) : 0;
-      box.innerHTML = `<p>${tr("正在下载 {0}：{1} {2}%", esc(o.model), esc(o.pull.message), pct)}</p><div class="progress"><i style="width:${pct}%"></i></div>`;
-    } else if (o.running) {
-      box.innerHTML = `<p>${tr("本机 Ollama 在运行，但还没有 {0}。", esc(o.model))}${o.pull.state === "failed" ? `<br><span class="err">${esc(o.pull.message)}</span>` : ""}</p>
-        <div class="row"><button class="primary" id="setupPull">${tr("下载（{0}）", esc(o.size))}</button></div>`;
-      $("#setupPull").addEventListener("click", async () => { await api("setup_pull"); clearInterval(pullTimer); pullTimer = setInterval(drawOllama, 1500); drawOllama(); });
-    } else {
-      clearInterval(pullTimer);
-      box.innerHTML = `<p>${tr("没找到本机 Ollama。可以先去")} <a href="https://ollama.com/download" target="_blank" rel="noopener">ollama.com</a> ${tr("装一个，装好打开后点「再检查一次」；也可以先不用。")}</p>
-        <div class="row"><button id="setupRecheck">${tr("再检查一次")}</button></div>`;
-      $("#setupRecheck").addEventListener("click", drawOllama);
-    }
-  };
-  drawOllama();
-}
-
-function setupSchedule() {
-  const win = setupState.platform === "win32";
-  setupShell(win ? `<p class="hint">${tr("每天早上 8:00 在后台抓一次新闻、按兴趣挑一遍、更新看板，不弹窗口。错过的时间开机后补跑。")}</p>`
-    : `<p class="hint">${tr("这个系统还不能自动登记。点「看看怎么设」，把显示的那一行加进 crontab 就行。")}</p>`,
-    `<button class="primary" id="setupOk">${win ? tr("每天 8:00 自动跑") : tr("看看怎么设")}</button><button class="link" id="setupSkip">${tr("先不用")}</button>`);
-  $("#setupSkip").addEventListener("click", () => goSetup(5));
-  $("#setupOk").addEventListener("click", async () => {
-    const r = await setupCall("setup_schedule");
-    if (!r) return;
-    if (!r.supported) { setupSay(r.hint); return; }
-    const ok = r.exit_code === 0;
-    setupSay((r.stdout || "").trim() || (ok ? tr("登记好了") : r.stderr), ok);
-    if (ok) setTimeout(() => goSetup(5), 800);
-  });
-}
-
 async function setupImport() {
+  const vault = $("#vault").value.trim();
   const r = await api("exports");
+  if (setupStep !== 1 || $("#vault").value.trim() !== vault) return;
   setupShell(`<p class="hint">${tr("把 ChatGPT、Claude、Gemini 的导出包（zip，不用解压）")}<b>${tr("拖到下面的框里")}</b>${tr("，会自动认出是哪家，可以一次拖几个。\n    还没有导出包：ChatGPT 在「设置 → 数据控制 → 导出数据」，Claude 在「设置 → 隐私 → 导出数据」，收到邮件后下载；Gemini 用浏览器插件导出。")}</p>
     <div class="drop" id="setupDrop">${tr("把导出包拖到这里，或者")} <label class="link"><input type="file" id="setupFile" accept=".zip" multiple hidden>${tr("选择文件")}</label></div>
     ${(r.files || []).length ? `<p class="hint">${tr("「下载」文件夹里最近的 zip：")}</p><div class="row">${r.files.map((f) => `<button data-zip="${esc(f.path)}">${esc(f.name)} <span class="chip">${f.mb} MB</span></button>`).join("")}</div>` : ""}
     <div class="setup-results" id="setupResults"></div>
+    <div id="setupArchive" aria-live="polite"></div>
     <p class="hint">${tr("不想每次都手动导出？装上 eia 的浏览器插件，它每天自动把更新过的对话同步过来。")} <a href="${PLUGIN_URL}" target="_blank" rel="noopener">${tr("怎么装 →")}</a></p>`,
-    `<button class="primary" id="setupOk">${tr("下一步")}</button><button class="link" id="setupSkip">${tr("先跳过")}</button>`);
+    `<button class="primary" id="setupSearchNow" hidden>${tr("搜一句你说过的话")}</button><button id="setupOk" hidden>${tr("下一步")}</button><button class="link" id="setupSkip">${tr("先跳过")}</button>`);
   const results = $("#setupResults");
+  const search = $("#setupSearchNow"), skip = $("#setupSkip"), next = $("#setupOk");
+  let pending = 0, queue = Promise.resolve();
+  async function updateArchive() {
+    const count = await loadArchive("#setupArchive");
+    if (!results.isConnected) return;
+    search.hidden = count === 0 && setupDraft === 0;
+    skip.hidden = !search.hidden;
+    next.hidden = search.hidden;
+  }
+  function enqueue(task) {
+    pending++;
+    const nav = $("#setupBox").querySelectorAll(".setup-actions button");
+    nav.forEach((button) => { button.disabled = true; });
+    queue = queue.then(async () => {
+      if (results.isConnected && $("#vault").value.trim() === vault) await task();
+    }).catch((error) => {
+      show(line(""), { error: String(error) });
+    }).finally(async () => {
+      if (--pending === 0 && results.isConnected) {
+        await updateArchive();
+        if (!pending) nav.forEach((button) => { button.disabled = false; });
+      }
+    });
+  }
   const line = (text) => { const div = document.createElement("div"); div.className = "out"; div.innerHTML = `<pre>${esc(text)}</pre>`; results.appendChild(div); return div; };
   const show = (div, res) => {
+    if (!results.isConnected || $("#vault").value.trim() !== vault) return;
     if (res.error) { div.className = "out fail"; div.innerHTML = `<pre>${esc(res.error)}</pre>`; return; }
-    setupImported += res.created;
+    setupDraft = Math.max(setupDraft, res.created + res.updated + (res.unchanged || 0));
     div.className = "out good";
     div.innerHTML = `<pre>${esc(tr("从 {0} 导入了 {1} 个对话（更新 {2} 个，跳过 {3} 个）", res.platform, res.created, res.updated, res.skipped))}</pre>`
       + (res.detail ? `<details><summary>${tr("技术细节")}</summary><pre>${esc(res.detail)}</pre></details>` : "");
   };
-  document.querySelectorAll("[data-zip]").forEach((b) => b.addEventListener("click", async () => {
+  results.closest("#setupBox").querySelectorAll("[data-zip]").forEach((b) => b.addEventListener("click", () => enqueue(async () => {
     const div = line(tr("{0}：正在导入……", b.dataset.zip.split(/[\\/]/).pop()));
     show(div, await api("setup_import", { path: b.dataset.zip }));
-  }));
+  })));
   // 用 XMLHttpRequest 才拿得到上传进度（fetch 拿不到）
   const uploadOne = (file) => new Promise((resolve) => {
     const div = line(tr("{0}：上传中 {1}%", file.name, 0));
@@ -2311,31 +2434,41 @@ async function setupImport() {
     xhr.onerror = () => { show(div, { error: `${tr("上传失败：")}${tr("连不上 eia，看看它的窗口还开着没有")}` }); resolve(); };
     xhr.send(file);
   });
-  const uploadAll = async (files) => { for (const file of files) await uploadOne(file); };  // 一个一个来
+  const uploadAll = (files) => files.forEach((file) => enqueue(() => uploadOne(file)));
   const drop = $("#setupDrop");
   drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
   drop.addEventListener("dragleave", () => drop.classList.remove("over"));
   drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); uploadAll([...e.dataTransfer.files]); });
   $("#setupFile").addEventListener("change", (e) => { uploadAll([...e.target.files]); e.target.value = ""; });
-  $("#setupOk").addEventListener("click", () => goSetup(2));
+  next.addEventListener("click", () => goSetup(2));
   $("#setupSkip").addEventListener("click", () => goSetup(2));
+  search.addEventListener("click", () => finishSetup("find"));
+  updateArchive();
 }
 
 async function setupDone() {
-  store("eia.setupDone", "1");
-  const st = await api("setup_state");
-  const chats = st.vault ? st.vault.chats : 0;
-  if (st.vault && st.vault.headlines) {
-    $("#setupBox").innerHTML = `<h3>${tr("配好了 ✓")}</h3><p>${tr("正在抓第一批新闻，大约一分钟……")}</p><div id="setupOut"></div>`;
-    await api("headlines_run", {});
-  }
-  const imported = setupImported ? tr("导入了 {0} 个对话。", setupImported) : chats ? tr("知识库里有 {0} 个对话。", chats) : tr("还没有导入对话，以后在「管理 → 导入对话」里也能导。");
-  $("#setupBox").innerHTML = `<h3>${tr("配好了 ✓")}</h3><p>${imported}</p>
-    <p>${tr("也可以用")} <a href="https://obsidian.md" target="_blank" rel="noopener">Obsidian</a> ${tr("打开这个文件夹：")}<code>${esc($("#vault").value)}</code></p>
-    <p class="hint">${tr("接下来可以：到「我」生成你的画像；到「管理」里改任何一步的设置；装浏览器插件每天自动同步对话。")}</p>
-    <div class="row">${chats ? `<button class="primary" id="setupFind">${tr("搜一句你说过的话")}</button>` : ""}<button class="${chats ? "" : "primary"}" id="setupHome">${tr("去看今天的新闻")}</button></div>`;
-  if (chats) $("#setupFind").addEventListener("click", () => { refreshHome(); showTab("find", "chats"); });
-  $("#setupHome").addEventListener("click", () => refreshHome());
+  setupShell(`<div id="setupFinalArchive" aria-live="polite"></div>
+    <p class="hint">${tr("导入和搜索无需连接 AI。AI 服务和新闻可以稍后在「管理」里设置。")}</p>
+    <p id="setupNoChats" class="hint" hidden>${tr("还没有导入对话，以后在「管理 → 导入对话」里也能导。")}</p>`,
+    `<button class="primary" id="setupFind" hidden>${tr("搜一句你说过的话")}</button><button id="setupHome">${tr("完成")}</button>`);
+  const search = $("#setupFind"), empty = $("#setupNoChats");
+  search.addEventListener("click", () => finishSetup("find"));
+  $("#setupHome").addEventListener("click", () => finishSetup("home"));
+  const chats = await loadArchive("#setupFinalArchive");
+  if (!search.isConnected) return;
+  search.hidden = chats === 0 && setupDraft === 0;
+  empty.hidden = !search.hidden;
+}
+
+function finishSetup(target) {
+  forceSetup = false;
+  store("eia.setupDone:" + $("#vault").value.trim(), "1");
+  store("eia.setupStep", "1");
+  if (target === "find") {
+    showTab("find", "results");
+    $("#fq").focus();
+  } else showTab("home");
+  refreshHome();
 }
 
 const loaded = {};
@@ -2357,9 +2490,10 @@ function showSub(group, sub) {
   document.querySelectorAll(`#tab-${group} .sub`).forEach((x) => x.classList.toggle("on", x.id === `${group}-${sub}`));
   store("eia." + group, sub);
   const key = group + "-" + sub;
-  if (key === "find-chats" && !allConvs.length) loadConvs();
+  if (key === "find-chats" && !allConvs.length && !$("#fullQ").value.trim()) loadConvs();
   if (key === "find-files" && !allFiles.length) loadFiles();
-  if (key === "manage-import") loadExports();
+  if (key === "manage-vault") loadSyncOverview();
+  if (key === "manage-import") { loadExports(); loadArchive("#importArchive"); }
   if (key === "manage-news" && !loaded.sched) { loaded.sched = true; run("schedule_status"); }
   if (key === "manage-news") loadSources();
   if (key === "manage-interests") loadInterests();
@@ -2371,6 +2505,19 @@ $("#findNav").addEventListener("click", (e) => { const b = e.target.closest("but
 $("#manageNav").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) showSub("manage", b.dataset.sub); });
 document.querySelector(".brand").addEventListener("click", (e) => { e.preventDefault(); showTab("home"); });
 $("#vaultPill").addEventListener("click", () => showManage("vault"));
+function openArchiveSearch() {
+  showTab("find", "chats");
+  $("#fullQ").focus();
+}
+function openSyncOverview() {
+  showManage("vault");
+  $("#syncHeading").focus({ preventScroll: true });
+  $("#syncHeading").scrollIntoView({ block: "start", behavior: "instant" });
+}
+$("#todayFind").addEventListener("click", openArchiveSearch);
+$("#todaySync").addEventListener("click", openSyncOverview);
+$("#refreshSync").addEventListener("click", loadSyncOverview);
+$("#syncHelp").href = PLUGIN_URL;
 $("#youMore").addEventListener("click", () => showTab("me"));
 document.addEventListener("click", (e) => {
   const t = e.target.closest("[data-goto-tab],[data-goto-manage]");
@@ -2386,8 +2533,10 @@ async function globalSearch(q) {
   $("#fq").value = q; $("#gq").value = q;
   showTab("find", "results");
   const box = $("#hits");
+  const vault = $("#vault").value.trim();
   box.innerHTML = `<div class="empty">${tr("搜索中……")}</div>`;
   const r = await api("search", { q });
+  if (q !== $("#fq").value.trim() || vault !== $("#vault").value.trim()) return;
   if (r.error) { box.innerHTML = `<div class="empty bad">${esc(r.error)}</div>`; return; }
   if (!r.hits.length) { box.innerHTML = `<div class="empty">${tr("没有找到「{0}」。换个说法，或者少打几个字试试。", esc(q))}</div>`; return; }
   const mark = (x) => esc(x).replace(/【/g, "<b>").replace(/】/g, "</b>");
@@ -2396,8 +2545,41 @@ async function globalSearch(q) {
   box.innerHTML = `<p class="hint">${tr("找到 {0} 条", r.hits.length)}${r.hits.length >= 100 ? tr("（最多显示 100 条）") : ""}</p>` +
     Object.entries(groups).map(([type, hits]) => `<div class="hit-group"><div class="sec-head"><h3>${esc(TYPE_NAME[type] || tr("其他"))}</h3><span>${hits.length} ${tr("条")}</span></div>` +
       hits.map((h) => `<button data-p="${esc(h.path)}" data-type="${esc(type)}"><div class="t">${esc(h.title || h.path)}</div><div class="p">${mark(h.snippet)}</div></button>`).join("") + `</div>`).join("");
-  box.querySelectorAll("button[data-p]").forEach((b) => b.addEventListener("click", () => openHit(b.dataset.p, b.dataset.type)));
+  const byPath = new Map(r.hits.map((hit) => [hit.path, hit]));
+  box.querySelectorAll("button[data-p]").forEach((b) => b.addEventListener("click", () => {
+    if (b.dataset.type === "chat") visitSearchHit(byPath.get(b.dataset.p), q, "results");
+    else openHit(b.dataset.p, b.dataset.type);
+  }));
 }
+function visitSearchHit(hit, query, from) {
+  const vault = $("#vault").value.trim();
+  const returnTo = { from, scroll: window.scrollY, list: $("#convList").scrollTop, vault };
+  history.replaceState({ ...history.state, matchReturn: returnTo }, "");
+  const visit = { path: hit.path, snippet: hit.snippet, query, vault };
+  history.pushState({ matchVisit: visit }, "");
+  showSub("find", "chats");
+  openConv(hit.path, visit);
+}
+window.addEventListener("popstate", (e) => {
+  const vault = $("#vault").value.trim();
+  if (location.hash !== "#find") return;
+  const visit = e.state?.matchVisit, target = e.state?.matchReturn;
+  if (visit?.vault === vault) {
+    showTab("find", "chats", false);
+    openConv(visit.path, visit);
+  } else if (target?.vault === vault) {
+    conversationRequest++;
+    searchVisit = null;
+    $("#conv").querySelector(".match-tools")?.remove();
+    $("#conv").querySelectorAll("mark").forEach((mark) => mark.replaceWith(...mark.childNodes));
+    if (target.from === "chats") $("#conv").textContent = tr("从左边选一个对话。");
+    showTab("find", target.from, false);
+    requestAnimationFrame(() => {
+      $("#convList").scrollTop = target.list;
+      window.scrollTo({ top: target.scroll, behavior: "instant" });
+    });
+  }
+});
 function openHit(path, type) {
   if (type === "chat") { showSub("find", "chats"); openConv(path); return; }
   if (type === "profile") { showTab("me"); if (profilesLoaded) openProfile(path); else loadProfiles(path); return; }
@@ -2417,6 +2599,7 @@ $("#impPlatform").addEventListener("change", syncThinking);
 if (location.hash === "#setup") { store("eia.setupDone", "0"); store("eia.setupStep", "0"); history.replaceState(null, "", "#home"); }
 // 启动时用 --vault 指定了就用它；没指定才用上次打开的
 $("#vault").value = DEFAULT_VAULT || store("eia.vault") || recent()[0] || "";
+activeVault = $("#vault").value.trim();
 if (DEFAULT_VAULT) { const list = [DEFAULT_VAULT, ...recent().filter((x) => x !== DEFAULT_VAULT)].slice(0, 8); store("eia.recent", JSON.stringify(list)); }
 $("#vault").addEventListener("change", () => store("eia.vault", $("#vault").value.trim()));
 fillRecent(); syncThinking();

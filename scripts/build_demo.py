@@ -4,7 +4,7 @@
     .venv\\Scripts\\python scripts\\build_demo.py [--out docs/demo]
 
 生成两份：中文 `docs/demo/index.html`、英文 `docs/demo/en/index.html`（docs/specs/i18n.md 3.6），
-页头的「English / 中文」在两份之间跳。英文那份的对话、新闻、画像是另写的虚构内容，不是翻译。
+页头的「English / 中文」在两份之间跳。两份页面共用 app.css 和 app.js，各自带虚构数据。
 
 做法：在临时文件夹建一个装满**虚构数据**的知识库（对话、大事、为你挑的、画像、看板），
 让真的 eia 去算（向量用按关键词给的假模型，不联网、不调用任何 AI），把网页每个操作的结果存下来，
@@ -978,6 +978,8 @@ def capture(root: Path, c: Content) -> dict[str, Any]:
         "chats_stats",
         "config_get",
         "setup_state",
+        "archive_overview",
+        "sync_overview",
         "interests_layers_get",
         "db_status",
         "llm_show",
@@ -1018,7 +1020,8 @@ window.EIA_DEMO = (() => {
   const KEYS = { file: "path", conversation: "path", profile: "path", search: "q" };
   return {
     readonly: READONLY,
-    switchLanguage(next) { location.href = __OTHER__; },
+    vault: __VAULT__,
+    switchLanguage() { location.href = __OTHER__; },
     async call(action, params) {
       if (DATA.quiet[action]) return DATA.quiet[action];
       if (KEYS[action]) {
@@ -1043,7 +1046,7 @@ try { localStorage.setItem("eia.setupDone", "1"); } catch {}
 """
 
 
-def build_one(out_dir: Path, c: Content, other: str) -> Path:
+def build_one(out_dir: Path, c: Content, other: str, page: str, assets: str) -> Path:
     with tempfile.TemporaryDirectory(prefix="eia-demo-") as folder:
         # GitHub 的 Windows 机器上临时文件夹是 8.3 短名字（C:\Users\RUNNER~1\...），
         # 有的代码 resolve() 后变成长名字，替换不掉；一开始就用长名字
@@ -1055,33 +1058,54 @@ def build_one(out_dir: Path, c: Content, other: str) -> Path:
         finally:
             i18n.use(None)
         text = scrub(json.dumps(data, ensure_ascii=False, default=str), root, c.shown_vault)
-    page = server.PAGE.read_text(encoding="utf-8")
-    page = (
-        page.replace("__TOKEN__", "demo")
-        .replace("__DEFAULT_VAULT__", json.dumps(c.shown_vault))
-        .replace("__LANGUAGE__", json.dumps(c.language))
-        .replace("__EN__", json.dumps(i18n.catalog("en"), ensure_ascii=False))
-    )
+    page = page.replace("__ASSETS__", assets)
     shim = (
         SHIM.replace("__DATA__", text.replace("</", "<\\/"))
         .replace("__LANG__", json.dumps(c.language))
         .replace("__READONLY__", json.dumps(c.readonly, ensure_ascii=False))
         .replace("__SEARCH_ONLY__", json.dumps(c.search_only, ensure_ascii=False))
         .replace("__OTHER__", json.dumps(other))
+        .replace("__VAULT__", json.dumps(c.shown_vault))
         .replace("__BAR__", c.bar)
     )
     page = re.sub(r"<body([^>]*)>", lambda m: m.group(0) + "\n" + shim, page, count=1)
     page = page.replace("<title>", "<title>" + c.title_prefix, 1)
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / "index.html"
-    target.write_text(page, encoding="utf-8")
+    atomic_write(target, page)
     return target
+
+
+def shared_page(out_dir: Path) -> str:
+    """Write the common stylesheet and script once, then return the HTML shell."""
+    page = server.PAGE.read_text(encoding="utf-8")
+    style = re.search(r"<style>\n(.*?)</style>", page, re.S)
+    script = re.search(r"<script>\n(.*?)</script>", page, re.S)
+    if style is None or script is None:
+        raise ValueError("The app page must contain its inline style and script")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    atomic_write(out_dir / "app.css", style[1])
+    atomic_write(
+        out_dir / "app.js",
+        script[1]
+        .replace("__TOKEN__", "demo")
+        .replace("__DEFAULT_VAULT__", "window.EIA_DEMO.vault")
+        .replace("__LANGUAGE__", "null")
+        .replace("__EN__", json.dumps(i18n.catalog("en"), ensure_ascii=False)),
+    )
+    return page.replace(style[0], '<link rel="stylesheet" href="__ASSETS__app.css">', 1).replace(
+        script[0], '<script src="__ASSETS__app.js"></script>', 1
+    )
 
 
 def build(out_dir: Path) -> list[Path]:
     """中文放在 out_dir，英文放在 out_dir/en；返回两个文件。"""
     use_fake_model()
-    targets = [build_one(out_dir, ZH, "en/"), build_one(out_dir / "en", EN, "../")]
+    page = shared_page(out_dir)
+    targets = [
+        build_one(out_dir, ZH, "en/", page, ""),
+        build_one(out_dir / "en", EN, "../", page, "../"),
+    ]
     (out_dir.parent / ".nojekyll").write_text("", encoding="utf-8")
     return targets
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hmac
+import json
 import secrets
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -22,6 +23,7 @@ from eia.sync.convert import list_time
 JOB = "sync"
 KEEP_LOG = 500
 _TOKEN_KEY = "sync_token"
+_REPORT_PREFIX = "sync_report:"
 
 
 @dataclass(frozen=True)
@@ -68,6 +70,42 @@ def recent(root: Path, limit: int = 30) -> list[LogLine]:
             (JOB, limit),
         ).fetchall()
     return [LogLine(r["started"], bool(r["ok"]), r["summary"], r["error"]) for r in rows]
+
+
+def report(
+    root: Path, platform: str, now: dt.datetime, result: str, created: int, updated: int
+) -> None:
+    """Record a browser run without storing conversation or free-form error text."""
+    key = _REPORT_PREFIX + platform
+    attempted = now.astimezone(dt.UTC).isoformat(timespec="seconds")
+    with database(root) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        previous = conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        last_success = json.loads(previous["value"])["last_success"] if previous else None
+        value = {
+            "attempted": attempted,
+            "last_success": attempted if result == "ok" else last_success,
+            "result": result,
+            "created": created,
+            "updated": updated,
+        }
+        conn.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", (key, json.dumps(value)))
+
+
+def overview(root: Path) -> dict[str, Any]:
+    with database(root, readonly=True) as conn:
+        rows = conn.execute(
+            "SELECT key, value FROM meta WHERE key = ? OR key GLOB ?",
+            (_TOKEN_KEY, _REPORT_PREFIX + "*"),
+        ).fetchall()
+    return {
+        "configured": any(row["key"] == _TOKEN_KEY for row in rows),
+        "platforms": {
+            row["key"].removeprefix(_REPORT_PREFIX): json.loads(row["value"])
+            for row in rows
+            if row["key"].startswith(_REPORT_PREFIX)
+        },
+    }
 
 
 def known_updates(root: Path, platform: str) -> dict[str, dt.datetime | None]:

@@ -52,6 +52,8 @@ eia 不自己造会做事的 agent（模型和 agent 换代太快，也比不过
 
 ## V2 — 分析与闭环
 
+作者批准先交付产品优化第一阶段：网页搜索定位、导入概览、分平台同步状态和三步上手。验收见 F28，任务见 [产品优化清单](../tasks/product-optimization-todo.md)。
+
 | 功能 | 范围 |
 |---|---|
 | `knowledge-index` | 部署 Khoj 索引 vault；`config-sync` 扩展到 Khoj；定时研究简报 |

@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import datetime as dt
 import math
-import re
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
@@ -24,17 +23,10 @@ from eia.headlines import rank
 from eia.headlines.rank import ASKED, CLIP, ENGAGED, LIKE, OPEN, READ, SHARE, Weight
 from eia.headlines.reading import GAP_SOURCE, USEFUL, USELESS, Gathered, Signal, gather
 from eia.interests.config import InterestsError
-from eia.schema.ids import new_id
-from eia.schema.io import (
-    FrontmatterError,
-    atomic_write,
-    create_new,
-    parse_text,
-    read_document,
-    render_document,
-    update_frontmatter,
-)
-from eia.schema.model import SCHEMA_VERSION, EntryType, Status
+from eia.schema.create import ManagedNoteResult as WriteResult
+from eia.schema.create import write_managed_note
+from eia.schema.io import FrontmatterError, read_document
+from eia.schema.model import EntryType
 from eia.schema.vault import dir_for, load_config
 
 TITLE = "兴趣看板"
@@ -42,8 +34,6 @@ SOURCE = "eia-dashboard"
 START = "<!-- eia:dashboard:start -->"
 END = "<!-- eia:dashboard:end -->"
 NOTE = "（标记之间由程序更新，本机统计、没有用 AI；标记外面写的笔记不会动）"
-_START_RE = re.compile(r"^<!-- eia:dashboard:start -->[ \t]*\r?$", re.MULTILINE)
-_END_RE = re.compile(r"^<!-- eia:dashboard:end -->[ \t]*\r?$", re.MULTILINE)
 
 INTEREST = (OPEN, LIKE, USEFUL, SHARE, CLIP, ASKED)  # 「主动动作」：说明你对这一类有兴趣
 WEEK_DAYS = 7
@@ -130,13 +120,6 @@ class Board:
     suggested: float | None
     changes: list[Change]
     gaps: list[str] = field(default_factory=list)
-
-
-@dataclass
-class WriteResult:
-    path: str = ""
-    created: bool = False
-    skipped: str = ""
 
 
 # ---------- 算 ----------
@@ -517,44 +500,13 @@ def write_dashboard(
 ) -> WriteResult:
     """更新（或新建）看板。只改标记之间；标记或 YAML 坏了不碰文件。"""
     now = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
-    block = render(build(root, now=now, client=client))
-    stamp = now.replace(microsecond=0)
-    existing = find(root)
-    result = WriteResult()
-    if existing is not None:
-        result.path = existing.relative_to(root).as_posix()
-        try:
-            raw = existing.read_bytes().decode("utf-8")
-            text = update_frontmatter(raw, {"updated": stamp})
-            body = parse_text(text, existing).body
-        except (FrontmatterError, UnicodeDecodeError) as exc:
-            result.skipped = f"{existing.name} 的 YAML 读不了，没有改动它：{exc}"
-            return result
-        head = text[: len(text) - len(body)]
-        starts, ends = list(_START_RE.finditer(body)), list(_END_RE.finditer(body))
-        if len(starts) != 1 or len(ends) != 1 or starts[0].start() > ends[0].start():
-            result.skipped = f"{existing.name} 里的标记缺失或重复，没有改动它"
-            return result
-        atomic_write(existing, head + body[: starts[0].start()] + block + body[ends[0].end() :])
-        return result
-    meta: dict[str, Any] = {
-        "schema": SCHEMA_VERSION,
-        "id": new_id(EntryType.note.value, stamp),
-        "type": EntryType.note.value,
-        "title": TITLE,
-        "created": stamp,
-        "updated": stamp,
-        "status": Status.inbox.value,
-        "tags": [],
-        "source": SOURCE,
-    }
-    folder = root / dir_for(EntryType.note.value)
-    folder.mkdir(parents=True, exist_ok=True)
-    target = folder / f"{TITLE}.md"
-    try:
-        create_new(target, render_document(meta, f"# {TITLE}\n\n{block}\n"))
-    except FileExistsError:
-        result.skipped = f"{target.name} 已经存在，但不是程序写的「{TITLE}」，没有改动它"
-        return result
-    result.path, result.created = target.relative_to(root).as_posix(), True
-    return result
+    return write_managed_note(
+        root,
+        find(root),
+        block=render(build(root, now=now, client=client)),
+        marker="dashboard",
+        title=TITLE,
+        label=TITLE,
+        fields={"source": SOURCE},
+        now=now,
+    )

@@ -72,3 +72,20 @@ def test_F27_07_english_demo(pages: tuple[Path, list[Path]]) -> None:
     chats = [c["title"] for c in plain["conversations"]["conversations"]]
     assert not [t for t in chats if CJK.search(t)]
     assert set(data["keyed"]["search"]) == {"marathon", "fund", "why", "AI"}
+
+
+def test_F27_07_both_languages_load_the_same_assets(pages: tuple[Path, list[Path]]) -> None:
+    out, targets = pages
+    out = out.resolve()
+    for target in targets:
+        page = target.read_text(encoding="utf-8")
+        script = re.search(r'<script src="([^"]+)"></script>', page)
+        style = re.search(r'<link rel="stylesheet" href="([^"]+)">', page)
+        assert script and style
+        assert (target.parent / script[1]).resolve() == out / "app.js"
+        assert (target.parent / style[1]).resolve() == out / "app.css"
+        assert page.index("window.EIA_DEMO") < script.start()
+        assert "async function globalSearch" not in page
+        assert ".welcome h1" not in page
+    assert "async function globalSearch" in (out / "app.js").read_text(encoding="utf-8")
+    assert ".welcome h1" in (out / "app.css").read_text(encoding="utf-8")

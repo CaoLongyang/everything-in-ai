@@ -96,7 +96,7 @@ curl -LsSf https://raw.githubusercontent.com/CaoLongyang/everything-in-ai/main/i
 
 It installs what it needs by itself (no separate Python or git), puts an "eia" icon on your desktop and opens the eia page. The first time takes a minute or two to download.
 
-**2. Click through "Get started" on the page.** One step per page, and every step can be skipped: where your vault lives → time zone → which AI (optional) → local embedding model → which news → daily runs → drop in your ChatGPT / Claude / Gemini export.
+**2. Follow “Get started” on the page.** Choose a vault folder and time zone, import a ChatGPT, Claude, or Gemini export, then search for something you remember saying. You can skip the import if you don't have an export yet. Set up AI, embeddings, and scheduled runs later in Manage.
 
 The page opens in English if your browser is in English; switch any time with **English / 中文** at the top right (it's saved in the vault's `config.yaml` as `language: en`).
 

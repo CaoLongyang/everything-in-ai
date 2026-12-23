@@ -401,6 +401,7 @@ def _fetch(url: str, body: bytes | None, timeout: float) -> Any:
 class OllamaStatus:
     running: bool
     models: list[str] = field(default_factory=list)
+    embedding_models: list[str] = field(default_factory=list)
 
     @property
     def has_embed(self) -> bool:
@@ -413,7 +414,17 @@ def ollama_status(fetch: Fetch = _fetch) -> OllamaStatus:
             data = json.loads(response.read().decode("utf-8"))
     except (OSError, urllib.error.URLError, ValueError):
         return OllamaStatus(False)
-    return OllamaStatus(True, [str(m.get("name") or "") for m in data.get("models") or []])
+    status = OllamaStatus(True)
+    for model in data.get("models") or []:
+        name = str(model.get("name") or "")
+        status.models.append(name)
+        if (
+            "embedding" in (model.get("capabilities") or [])
+            or "embed" in name
+            or name.startswith("bge")
+        ):
+            status.embedding_models.append(name)
+    return status
 
 
 @dataclass

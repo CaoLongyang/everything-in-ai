@@ -18,6 +18,40 @@ from eia.chat.model import Conversation, Message
 from eia.schema.vault import VaultError, init_vault
 
 T = dt.datetime(2026, 11, 20, 8, 0, tzinfo=dt.UTC)
+
+
+def test_F28_02_archive_counts_and_dates(tmp_path: Path) -> None:
+    root = tmp_path / "archive"
+    init_vault(root)
+    params = {"vault": str(root)}
+    overview = server.ACTIONS["archive_overview"]
+    empty = overview(params)
+    assert empty == {"total": 0, "platforms": {}, "first": None, "last": None}
+    for n, platform in enumerate(("chatgpt", "claude", "chatgpt")):
+        date = T + dt.timedelta(days=n)
+        import_conversations(
+            root,
+            [
+                Conversation(
+                    platform,
+                    str(n),
+                    "虚构对话",
+                    date,
+                    date,
+                    None,
+                    (Message("user", date, "虚构原话"),),
+                    True,
+                )
+            ],
+        )
+    assert overview(params) == {
+        "total": 3,
+        "platforms": {"chatgpt": 2, "claude": 1},
+        "first": "2026-11-20",
+        "last": "2026-11-22",
+    }
+
+
 # 要额外参数的操作：给一组合理的参数
 EXTRA: dict[str, dict[str, Any]] = {
     "import": {"platform": "chatgpt", "path": "missing.zip", "dry_run": True},

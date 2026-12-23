@@ -128,6 +128,18 @@ def make_server(
                 return {"need": need, "unreadable": bad}
             if self.path == "/conversation":
                 return self._conversation(platform, body.get("data"))
+            if self.path == "/report":
+                result = body.get("result")
+                created, updated = body.get("created"), body.get("updated")
+                if (
+                    result not in ("ok", "login", "limited", "format", "eia", "site", "partial")
+                    or type(created) is not int
+                    or type(updated) is not int
+                    or not (0 <= created <= 1_000_000 and 0 <= updated <= 1_000_000)
+                ):
+                    raise _Rejected(HTTPStatus.BAD_REQUEST, tr("同步状态格式不对"))
+                store.report(root, platform, clock(), result, created, updated)
+                return {"ok": True}
             raise _Rejected(HTTPStatus.NOT_FOUND, tr("没有这个地址"))
 
         def _conversation(self, platform: str, data: Any) -> dict[str, Any]:

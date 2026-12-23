@@ -16,6 +16,7 @@
 |---|---|
 | `CONSTRAINTS.md` | 质量底线和产品边界（不许放宽） |
 | `ROADMAP.md` | 每个版本做什么、不做什么；新想法记在这里的 Backlog |
+| [PRODUCT-REVIEW.md](PRODUCT-REVIEW.md) | 产品评估与优化建议、候选优先级、体验指标和决策记录（讨论稿） |
 | `CAPABILITY-MAP.md` | 所有模块一览、依赖关系、设计原则 |
 | `TEST-PLAN.md` | 功能编号（F1、F2……）和验收标准；检查脚本按它出报告 |
 

@@ -399,14 +399,14 @@ def test_F26_07_detect_and_import(running: tuple[str, Path], tmp_path: Path) -> 
 # ---------- F26-11 开始使用 5 步 ----------
 
 
-def test_F26_11_five_steps(tmp_path: Path) -> None:
+def test_F26_11_three_steps(tmp_path: Path) -> None:
     import re
 
     page = server.PAGE.read_text(encoding="utf-8")
     steps = re.search(r"const SETUP_STEPS = \[(.*?)\];", page)
     assert steps
     names = re.findall(r'tr\("([^"]+)"\)', steps.group(1))
-    assert names == ["知识库放在哪", "导入对话", "用哪个 AI", "向量模型", "每天自动跑"]
+    assert names == ["知识库放在哪", "导入对话", "试试搜索"]
     first_step = page[page.index("function setupVault") : page.index("async function setupImport")]
     assert "setupTz" in first_step  # 时区在第 1 步
     # 全部跳过：只做第 1 步（知识库 + 时区），其他都不配
@@ -416,6 +416,24 @@ def test_F26_11_five_steps(tmp_path: Path) -> None:
     root = Path(created["path"])
     assert _config(root)["timezone"] == "Europe/Berlin"
     assert not validate_vault(root).errors
+
+
+def test_F28_04_search_handoff_has_no_configuration_or_news_run() -> None:
+    page = server.PAGE.read_text(encoding="utf-8")
+    handoff = page[page.index("async function setupImport") : page.index("const loaded =")]
+    assert 'tr("搜一句你说过的话")' in handoff
+    assert 'showTab("find", "results")' in handoff
+    assert 'api("headlines_run"' not in handoff
+    assert 'api("llm_test"' not in handoff
+
+
+def test_F28_05_today_has_search_and_sync_shortcuts() -> None:
+    page = server.PAGE.read_text(encoding="utf-8")
+    today = page[page.index('<div id="today">') : page.index('id="tab-me"')]
+    assert 'id="todayFind"' in today
+    assert 'id="todaySync"' in today
+    assert '$("#todayFind").addEventListener("click", openArchiveSearch)' in page
+    assert '$("#todaySync").addEventListener("click", openSyncOverview)' in page
 
 
 # ---------- F26-14 选文件夹用系统的窗口 ----------
